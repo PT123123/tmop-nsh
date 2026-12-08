@@ -1,0 +1,348 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod core;
+mod viewmodel;
+
+slint::include_modules!();
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use viewmodel::ViewModel;
+
+struct Toast {
+    text: String,
+    until: Instant,
+}
+
+fn main() -> Result<(), slint::PlatformError> {
+    let _sampler = crate::core::sampler::Sampler::start(250);
+    let shared = _sampler.shared();
+
+    let ui = AppWindow::new()?;
+    let vm = Rc::new(RefCell::new(ViewModel::default()));
+    let toast = Rc::new(RefCell::new(Toast {
+        text: String::new(),
+        until: Instant::now(),
+    }));
+    let pending_kill = Rc::new(Cell::new(0i32));
+    let process_model = Rc::new(slint::VecModel::<ProcessRow>::default());
+    ui.set_processes(process_model.clone().into());
+
+    {
+        let vm = vm.clone();
+        ui.on_search_changed(move |text| {
+            vm.borrow_mut().set_search(text.to_string());
+        });
+    }
+    {
+        let vm = vm.clone();
+        ui.on_sort_by(move |column| {
+            vm.borrow_mut().toggle_sort(column.as_str());
+        });
+    }
+    {
+        let vm = vm.clone();
+        ui.on_select_process(move |pid| {
+            vm.borrow_mut().select(pid);
+        });
+    }
+    {
+        let shared = shared.clone();
+        let weak = ui.as_weak();
+        let toast = toast.clone();
+        ui.on_refresh(move || {
+            if let Ok(mut guard) = shared.lock() {
+                guard.force_refresh = true;
+            }
+            if let Some(ui) = weak.upgrade() {
+                show_toast(&ui, &toast, "正在刷新进程列表…");
+            }
+        });
+    }
+    {
+        let shared = shared.clone();
+        let weak = ui.as_weak();
+        let pending = pending_kill.clone();
+        ui.on_ask_kill(move |pid| {
+            pending.set(pid);
+            let name = shared
+                .lock()
+                .ok()
+                .and_then(|guard| {
+                    guard
+                        .processes
+                        .iter()
+                        .find(|process| process.pid == pid as u32)
+                        .map(|process| process.name.clone())
+                })
+                .unwrap_or_else(|| format!("PID {pid}"));
+            if let Some(ui) = weak.upgrade() {
+                ui.set_confirm_name(name.into());
+                ui.set_confirm_open(true);
+            }
+        });
+    }
+    {
+        let shared = shared.clone();
+        let weak = ui.as_weak();
+        let toast = toast.clone();
+        let pending = pending_kill.clone();
+        ui.on_confirm_kill(move || {
+            let pid = pending.get();
+            let result = crate::core::processes::end_task(pid as u32);
+            if let Some(ui) = weak.upgrade() {
+                match result {
+                    Ok(()) => show_toast(&ui, &toast, format!("已结束进程 {pid}")),
+                    Err(error) => show_toast(&ui, &toast, error),
+                }
+            }
+            if let Ok(mut guard) = shared.lock() {
+                guard.force_refresh = true;
+            }
+        });
+    }
+    {
+        let shared = shared.clone();
+        let weak = ui.as_weak();
+        let toast = toast.clone();
+        ui.on_diag_toggle_pause(move || {
+            let paused = shared
+                .lock()
+                .map(|mut guard| guard.diag.toggle_paused())
+                .unwrap_or(false);
+            if let Some(ui) = weak.upgrade() {
+                ui.set_diag_paused(paused);
+                show_toast(
+                    &ui,
+                    &toast,
+                    if paused { "诊断采样已暂停" } else { "诊断采样已继续" },
+                );
+            }
+        });
+    }
+    {
+        let shared = shared.clone();
+        let weak = ui.as_weak();
+        let toast = toast.clone();
+        ui.on_diag_clear(move || {
+            if let Ok(mut guard) = shared.lock() {
+                guard.diag.clear();
+            }
+            if let Some(ui) = weak.upgrade() {
+                show_toast(&ui, &toast, "诊断统计已清空");
+            }
+        });
+    }
+    {
+        let shared = shared.clone();
+        let weak = ui.as_weak();
+        let toast = toast.clone();
+        ui.on_diag_mark(move || {
+            let label = shared
+                .lock()
+                .ok()
+                .and_then(|mut guard| guard.diag.mark())
+                .map(|mark| mark.label)
+                .unwrap_or_else(|| "无法标记".to_string());
+            if let Some(ui) = weak.upgrade() {
+                show_toast(&ui, &toast, format!("已标记 {label}"));
+            }
+        });
+    }
+    {
+        let shared = shared.clone();
+        let weak = ui.as_weak();
+        let toast = toast.clone();
+        ui.on_diag_copy(move || {
+            let report = shared
+                .lock()
+                .map(|guard| guard.diag.report())
+                .unwrap_or_default();
+            let message = match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_text(report)) {
+                Ok(()) => "诊断报告已复制到剪贴板".to_string(),
+                Err(error) => format!("复制失败：{error}"),
+            };
+            if let Some(ui) = weak.upgrade() {
+                show_toast(&ui, &toast, message);
+            }
+        });
+    }
+
+    let timer = slint::Timer::default();
+    {
+        let weak = ui.as_weak();
+        let shared = shared.clone();
+        let vm = vm.clone();
+        let process_model = process_model.clone();
+        let toast = toast.clone();
+        timer.start(
+            slint::TimerMode::Repeated,
+            Duration::from_millis(500),
+            move || {
+                if let Some(ui) = weak.upgrade() {
+                    apply_ui(&ui, &shared, &vm, &process_model, &toast);
+                }
+            },
+        );
+    }
+
+    apply_ui(&ui, &shared, &vm, &process_model, &toast);
+    ui.run()?;
+    let _ = timer;
+    Ok(())
+}
+
+fn show_toast(ui: &AppWindow, toast: &Rc<RefCell<Toast>>, text: impl Into<String>) {
+    let text = text.into();
+    *toast.borrow_mut() = Toast {
+        text: text.clone(),
+        until: Instant::now() + Duration::from_secs(4),
+    };
+    ui.set_toast(text.into());
+}
+
+fn apply_ui(
+    ui: &AppWindow,
+    shared: &Arc<Mutex<crate::core::sampler::Shared>>,
+    vm: &Rc<RefCell<ViewModel>>,
+    process_model: &Rc<slint::VecModel<ProcessRow>>,
+    toast: &Rc<RefCell<Toast>>,
+) {
+    let (overview, diag, system, selected, rows, total, running, paused, interval_ms) = {
+        let guard = shared.lock().unwrap_or_else(|error| error.into_inner());
+        let diag_view = guard.diag.view();
+        let overview = viewmodel::overview_ui(&guard, &diag_view);
+        let diag = viewmodel::diag_ui(&diag_view, &guard.system);
+        let system = viewmodel::system_ui(&guard);
+        let selected = vm.borrow().selected(&guard);
+        let rows = vm.borrow_mut().process_rows(&guard);
+        let running = guard
+            .processes
+            .iter()
+            .filter(|process| process.state == crate::core::model::ProcState::Run)
+            .count() as i32;
+        (
+            overview,
+            diag,
+            system,
+            selected,
+            rows,
+            guard.system.process_count as i32,
+            running,
+            diag_view.paused,
+            diag_view.interval_ms,
+        )
+    };
+
+    // Overview
+    ui.set_cpu_pct(overview.cpu_pct);
+    ui.set_mem_pct(overview.mem_pct);
+    ui.set_cpu_text(overview.cpu_text.into());
+    ui.set_mem_text(overview.mem_text.into());
+    ui.set_disk_text(overview.disk_text.into());
+    ui.set_net_text(overview.net_text.into());
+    ui.set_cpu_detail(overview.cpu_detail.into());
+    ui.set_mem_detail(overview.mem_detail.into());
+    ui.set_disk_detail(overview.disk_detail.into());
+    ui.set_net_detail(overview.net_detail.into());
+    ui.set_cores(Rc::new(slint::VecModel::from(overview.cores)).into());
+    ui.set_cpu_line(overview.cpu_line.into());
+    ui.set_cpu_area(overview.cpu_area.into());
+    ui.set_mem_line(overview.mem_line.into());
+    ui.set_mem_area(overview.mem_area.into());
+    ui.set_disk_line(overview.disk_line.into());
+    ui.set_disk_area(overview.disk_area.into());
+    ui.set_net_line(overview.net_line.into());
+    ui.set_net_area(overview.net_area.into());
+    ui.set_health_score(overview.health_score);
+    ui.set_health_color(overview.health_color);
+    ui.set_health_title(overview.health_title.into());
+    ui.set_health_detail(overview.health_detail.into());
+    ui.set_ring_arc(overview.ring_arc.into());
+    ui.set_top_processes(Rc::new(slint::VecModel::from(overview.top)).into());
+    ui.set_sys_os(overview.sys_os.into());
+    ui.set_sys_cpu(overview.sys_cpu.into());
+    ui.set_sys_uptime(overview.sys_uptime.into());
+    ui.set_sys_boot(overview.sys_boot.into());
+    ui.set_sys_procs(overview.sys_procs.into());
+    ui.set_sys_user(overview.sys_user.into());
+
+    // Processes
+    if let Some(rows) = rows {
+        process_model.set_vec(rows);
+    }
+    ui.set_process_total(total);
+    ui.set_app_count(running);
+    if let Some(info) = selected {
+        ui.set_selected_name(info.name.into());
+        ui.set_selected_exe(info.exe.into());
+        ui.set_selected_cmd(info.cmd.into());
+        ui.set_selected_user(info.user.into());
+    } else {
+        ui.set_selected_pid(-1);
+        ui.set_selected_name("".into());
+        ui.set_selected_exe("".into());
+        ui.set_selected_cmd("".into());
+        ui.set_selected_user("".into());
+    }
+
+    // Diagnostics
+    ui.set_diag_memory(Rc::new(slint::VecModel::from(diag.rows_memory)).into());
+    ui.set_diag_io(Rc::new(slint::VecModel::from(diag.rows_io)).into());
+    ui.set_diag_marks(Rc::new(slint::VecModel::from(diag.marks)).into());
+    ui.set_diag_paused(paused);
+    ui.set_diag_sample_info(diag.sample_info.into());
+    ui.set_diag_verdict(diag.verdict.into());
+    ui.set_diag_verdict_detail(diag.verdict_detail.into());
+    ui.set_diag_verdict_color(diag.verdict_color);
+    ui.set_diag_live_cpu(diag.live_cpu.into());
+    ui.set_diag_live_memory(diag.live_memory.into());
+    ui.set_diag_live_disk(diag.live_disk.into());
+    ui.set_diag_live_net(diag.live_net.into());
+
+    // System
+    ui.set_sys_os_name(system.os_name.into());
+    ui.set_sys_os_version(system.os_version.into());
+    ui.set_sys_kernel(system.kernel.into());
+    ui.set_sys_host(system.host.into());
+    ui.set_sys_user(system.user.into());
+    ui.set_sys_cpu_brand(system.cpu_brand.into());
+    ui.set_sys_arch(system.arch.into());
+    ui.set_sys_physical(system.physical.into());
+    ui.set_sys_logical(system.logical.into());
+    ui.set_sys_mem_total(system.mem_total.into());
+    ui.set_sys_mem_used(system.mem_used.into());
+    ui.set_sys_mem_free(system.mem_free.into());
+    ui.set_sys_swap(system.swap.into());
+    ui.set_sys_mem_pct(system.mem_pct);
+    ui.set_sys_uptime_long(system.uptime.into());
+    ui.set_sys_boot_time(system.boot_time.into());
+    ui.set_sys_process_count(system.process_count.into());
+    ui.set_system_disks(Rc::new(slint::VecModel::from(system.disks)).into());
+    ui.set_system_networks(Rc::new(slint::VecModel::from(system.networks)).into());
+
+    ui.set_status_left(
+        format!(
+            "{} · {} ms 采样 · {} 个进程",
+            if paused { "采样已暂停" } else { "实时采样中" },
+            interval_ms,
+            total
+        )
+        .into(),
+    );
+    ui.set_status_right(
+        format!("GPL-3.0 · Rust + Slint · {}", crate::core::format::clock_now()).into(),
+    );
+
+    let toast_text = {
+        let toast = toast.borrow();
+        if Instant::now() < toast.until {
+            toast.text.clone()
+        } else {
+            String::new()
+        }
+    };
+    ui.set_toast(toast_text.into());
+}

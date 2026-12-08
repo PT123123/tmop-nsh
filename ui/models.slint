@@ -1,0 +1,56 @@
+// Data structures shared between pages. They are filled from Rust.
+
+export struct ProcessRow {
+    pid: int,
+    name: string,
+    status: string,
+    state-level: int,
+    cpu-text: string,
+    cpu: float,
+    memory-text: string,
+    disk-text: string,
+    detail: string,
+}
+
+export struct TopProcess {
+    name: string,
+    detail: string,
+    cpu-text: string,
+    memory-text: string,
+    cpu: float,
+}
+
+export struct DiagRow {
+    name: string,
+    current: string,
+    max: string,
+    p99: string,
+    threshold: string,
+    crossings: int,
+    level: int,
+}
+
+export struct DiagMarkRow {
+    label: string,
+    summary: string,
+}
+
+export struct DiskRow {
+    name: string,
+    mount: string,
+    fs: string,
+    size: string,
+    free: string,
+    kind: string,
+    rate: string,
+    used-pct: float,
+}
+
+export struct NetRow {
+    name: string,
+    mac: string,
+    ips: string,
+    rx: string,
+    tx: string,
+    rate: string,
+}

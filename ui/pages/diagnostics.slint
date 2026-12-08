@@ -1,0 +1,194 @@
+import { Theme } from "../theme.slint";
+import { DiagRow, DiagMarkRow } from "../models.slint";
+import { Card, AppButton, DiagTableCard, DiagMarkChip } from "../widgets.slint";
+
+export component DiagnosticsPage inherits Rectangle {
+    in property <[DiagRow]> rows-memory;
+    in property <[DiagRow]> rows-io;
+    in property <[DiagMarkRow]> marks;
+    in property <bool> paused;
+    in property <string> sample-info;
+    in property <string> verdict;
+    in property <string> verdict-detail;
+    in property <color> verdict-color;
+    in property <string> live-cpu;
+    in property <string> live-memory;
+    in property <string> live-disk;
+    in property <string> live-net;
+
+    callback toggle-pause();
+    callback clear-stats();
+    callback add-mark();
+    callback copy-report();
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: 18px;
+        spacing: 12px;
+
+        HorizontalLayout {
+            spacing: 10px;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Text {
+                    text: "性能诊断";
+                    color: Theme.text;
+                    font-size: 22px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.sample-info;
+                    color: Theme.faint;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+            }
+
+            AppButton {
+                text: root.paused ? "继续采样" : "暂停采样";
+                clicked => { root.toggle-pause(); }
+            }
+            AppButton {
+                text: "清空统计";
+                clicked => { root.clear-stats(); }
+            }
+            AppButton {
+                text: "标记";
+                primary: true;
+                clicked => { root.add-mark(); }
+            }
+            AppButton {
+                text: "复制报告";
+                clicked => { root.copy-report(); }
+            }
+        }
+
+        Rectangle {
+            height: 108px;
+            border-radius: 16px;
+            border-width: 1px;
+            border-color: Theme.stroke;
+            background: @linear-gradient(115deg, #121D2C 0%, #0F1621 60%, #101722 100%);
+
+            HorizontalLayout {
+                padding: 18px;
+                spacing: 18px;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 5px;
+
+                    Text {
+                        text: root.verdict;
+                        color: root.verdict-color;
+                        font-size: 20px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        wrap: no-wrap;
+                    }
+
+                    Text {
+                        text: root.verdict-detail;
+                        color: Theme.muted;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                        vertical-stretch: 1;
+                    }
+                }
+
+                Rectangle { width: 1px; height: 100%; background: Theme.stroke; }
+
+                HorizontalLayout {
+                    spacing: 22px;
+
+                    VerticalLayout {
+                        spacing: 3px;
+                        Text { text: "CPU"; color: Theme.faint; font-size: 10px; font-weight: 600; }
+                        Text { text: root.live-cpu; color: Theme.blue; font-size: 18px; font-weight: 700; }
+                    }
+                    VerticalLayout {
+                        spacing: 3px;
+                        Text { text: "内存"; color: Theme.faint; font-size: 10px; font-weight: 600; }
+                        Text { text: root.live-memory; color: Theme.purple; font-size: 18px; font-weight: 700; }
+                    }
+                    VerticalLayout {
+                        spacing: 3px;
+                        Text { text: "磁盘"; color: Theme.faint; font-size: 10px; font-weight: 600; }
+                        Text { text: root.live-disk; color: Theme.orange; font-size: 18px; font-weight: 700; }
+                    }
+                    VerticalLayout {
+                        spacing: 3px;
+                        Text { text: "网络"; color: Theme.faint; font-size: 10px; font-weight: 600; }
+                        Text { text: root.live-net; color: Theme.cyan; font-size: 18px; font-weight: 700; }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 12px;
+
+            DiagTableCard {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+                title: "内存与处理器";
+                subtitle: "100–250 ms 采样";
+                rows: root.rows-memory;
+            }
+            DiagTableCard {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+                title: "磁盘与网络";
+                subtitle: "峰值与 P99";
+                rows: root.rows-io;
+            }
+        }
+
+        Card {
+            height: 98px;
+
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+
+                HorizontalLayout {
+                    Text {
+                        text: "标记";
+                        color: Theme.text;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: "记录卡顿发生前后的关键数值";
+                        color: Theme.faint;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                    }
+                }
+
+                if root.marks.length == 0 : Text {
+                    text: "还没有标记。遇到卡顿时点击“标记”，再复制报告保存现场。";
+                    color: Theme.faint;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    vertical-stretch: 1;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    for mark in root.marks : DiagMarkChip {
+                        mark: mark;
+                    }
+                }
+            }
+        }
+    }
+}

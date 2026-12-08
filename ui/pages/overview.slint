@@ -1,0 +1,268 @@
+import { Theme } from "../theme.slint";
+import { TopProcess } from "../models.slint";
+import { Card, StatCard, HealthRing, Pill, InfoRow, Bar } from "../widgets.slint";
+
+export component OverviewPage inherits Rectangle {
+    in property <float> cpu-pct;
+    in property <float> mem-pct;
+    in property <string> cpu-text;
+    in property <string> mem-text;
+    in property <string> disk-text;
+    in property <string> net-text;
+    in property <string> cpu-detail;
+    in property <string> mem-detail;
+    in property <string> disk-detail;
+    in property <string> net-detail;
+    in property <[float]> cores;
+    in property <string> cpu-line;
+    in property <string> cpu-area;
+    in property <string> mem-line;
+    in property <string> mem-area;
+    in property <string> disk-line;
+    in property <string> disk-area;
+    in property <string> net-line;
+    in property <string> net-area;
+    in property <int> health-score;
+    in property <color> health-color;
+    in property <string> health-title;
+    in property <string> health-detail;
+    in property <string> ring-arc;
+    in property <[TopProcess]> top-processes;
+    in property <string> sys-os;
+    in property <string> sys-cpu;
+    in property <string> sys-uptime;
+    in property <string> sys-boot;
+    in property <string> sys-procs;
+    in property <string> sys-user;
+    callback open-processes();
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: 18px;
+        spacing: 12px;
+
+        // Hero: overall verdict and four live pills.
+        Rectangle {
+            height: 128px;
+            border-radius: 18px;
+            border-width: 1px;
+            border-color: #22324A;
+            clip: true;
+            background: @linear-gradient(112deg, #17243A 0%, #101A28 52%, #0F1621 100%);
+
+            HorizontalLayout {
+                padding: 20px;
+                spacing: 20px;
+
+                HealthRing {
+                    score: root.health-score;
+                    accent: root.health-color;
+                    arc: root.ring-arc;
+                }
+
+                VerticalLayout {
+                    vertical-stretch: 1;
+                    spacing: 7px;
+
+                    Text {
+                        text: root.health-title;
+                        color: Theme.text;
+                        font-size: 25px;
+                        font-weight: 700;
+                        overflow: elide;
+                        wrap: no-wrap;
+                    }
+
+                    Text {
+                        text: root.health-detail;
+                        color: Theme.muted;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                        vertical-stretch: 1;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Pill { label: "CPU"; value: root.cpu-text; accent: Theme.blue; }
+                        Pill { label: "内存"; value: root.mem-text; accent: Theme.purple; }
+                        Pill { label: "磁盘"; value: root.disk-text; accent: Theme.orange; }
+                        Pill { label: "网络"; value: root.net-text; accent: Theme.cyan; }
+                    }
+                }
+            }
+        }
+
+        // Four live cards.
+        HorizontalLayout {
+            height: 138px;
+            spacing: 12px;
+
+            StatCard {
+                horizontal-stretch: 1;
+                title: "CPU";
+                value: root.cpu-text;
+                detail: root.cpu-detail;
+                line: root.cpu-line;
+                area: root.cpu-area;
+                accent: Theme.blue;
+                show-cores: true;
+                cores: root.cores;
+            }
+            StatCard {
+                horizontal-stretch: 1;
+                title: "内存";
+                value: root.mem-text;
+                detail: root.mem-detail;
+                line: root.mem-line;
+                area: root.mem-area;
+                accent: Theme.purple;
+            }
+            StatCard {
+                horizontal-stretch: 1;
+                title: "磁盘";
+                value: root.disk-text;
+                detail: root.disk-detail;
+                line: root.disk-line;
+                area: root.disk-area;
+                accent: Theme.orange;
+            }
+            StatCard {
+                horizontal-stretch: 1;
+                title: "网络";
+                value: root.net-text;
+                detail: root.net-detail;
+                line: root.net-line;
+                area: root.net-area;
+                accent: Theme.cyan;
+            }
+        }
+
+        // Bottom: top processes and system snapshot.
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 12px;
+
+            Card {
+                horizontal-stretch: 3;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        Text {
+                            text: "占用最高的进程";
+                            color: Theme.text;
+                            font-size: 13px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        Rectangle {
+                            width: 82px;
+                            height: 22px;
+                            Text {
+                                width: 100%;
+                                height: 100%;
+                                text: "查看全部 →";
+                                color: Theme.blue;
+                                font-size: 11px;
+                                horizontal-alignment: right;
+                                vertical-alignment: center;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.open-processes(); }
+                            }
+                        }
+                    }
+
+                    if root.top-processes.length == 0 : Text {
+                        text: "正在采集进程数据…";
+                        color: Theme.faint;
+                        font-size: 12px;
+                    }
+
+                    for process in root.top-processes : Rectangle {
+                        height: 34px;
+                        VerticalLayout {
+                            spacing: 3px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: process.name;
+                                    color: Theme.text;
+                                    font-size: 12px;
+                                    font-weight: 500;
+                                    horizontal-stretch: 2;
+                                    overflow: elide;
+                                    wrap: no-wrap;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: process.detail;
+                                    color: Theme.faint;
+                                    font-size: 10px;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                    wrap: no-wrap;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: process.cpu-text;
+                                    color: Theme.blue;
+                                    font-size: 11px;
+                                    width: 58px;
+                                    horizontal-alignment: right;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: process.memory-text;
+                                    color: Theme.muted;
+                                    font-size: 11px;
+                                    width: 76px;
+                                    horizontal-alignment: right;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Bar {
+                                value: process.cpu;
+                                accent: Theme.blue;
+                                height: 3px;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Card {
+                horizontal-stretch: 2;
+
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 4px;
+
+                    Text {
+                        text: "系统概要";
+                        color: Theme.text;
+                        font-size: 13px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle { height: 4px; background: transparent; }
+
+                    InfoRow { label: "操作系统"; value: root.sys-os; }
+                    InfoRow { label: "处理器"; value: root.sys-cpu; }
+                    InfoRow { label: "当前用户"; value: root.sys-user; }
+                    InfoRow { label: "运行时间"; value: root.sys-uptime; }
+                    InfoRow { label: "启动时间"; value: root.sys-boot; }
+                    InfoRow { label: "进程数量"; value: root.sys-procs; }
+
+                    Rectangle { vertical-stretch: 1; background: transparent; }
+                }
+            }
+        }
+    }
+}

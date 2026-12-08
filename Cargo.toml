@@ -1,0 +1,22 @@
+[package]
+name = "tmop-slint"
+version = "0.1.0"
+edition = "2024"
+description = "TMOP Slint: a lightweight system monitor with overview, processes, diagnostics and system pages"
+license = "GPL-3.0-only"
+repository = "https://github.com/PT123123/tmop-slint"
+publish = false
+
+[dependencies]
+arboard = "3.7.0"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+slint = "1.19.1"
+sysinfo = "0.40.5"
+
+[build-dependencies]
+slint-build = "1.19.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
