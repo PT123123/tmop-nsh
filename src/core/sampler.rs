@@ -98,7 +98,12 @@ fn run(shared: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>, interval: Duration) {
 
     let mut previous_networks: HashMap<String, (u64, u64)> = networks
         .iter()
-        .map(|(name, data)| (name.to_string_lossy().to_string(), (data.received(), data.transmitted())))
+        .map(|(name, data)| {
+            (
+                name.to_string_lossy().to_string(),
+                (data.received(), data.transmitted()),
+            )
+        })
         .collect();
     let mut previous_tick = Instant::now();
     let mut last_process_refresh = Instant::now();
@@ -117,7 +122,11 @@ fn run(shared: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>, interval: Duration) {
 
         let per_core: Vec<f32> = system.cpus().iter().map(|cpu| cpu.usage()).collect();
         let cpu_usage = system.global_cpu_usage();
-        let cpu_freq_mhz = system.cpus().first().map(|cpu| cpu.frequency()).unwrap_or(0);
+        let cpu_freq_mhz = system
+            .cpus()
+            .first()
+            .map(|cpu| cpu.frequency())
+            .unwrap_or(0);
 
         let mut disk_infos = Vec::with_capacity(disks.len());
         let mut disk_read_bps = 0.0;
@@ -172,7 +181,11 @@ fn run(shared: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>, interval: Duration) {
             });
         }
         previous_networks = next_networks;
-        net_infos.sort_by(|a, b| b.received_bps.partial_cmp(&a.received_bps).unwrap_or(std::cmp::Ordering::Equal));
+        net_infos.sort_by(|a, b| {
+            b.received_bps
+                .partial_cmp(&a.received_bps)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
 
         let uptime = System::uptime().unwrap_or(0);
 
@@ -231,7 +244,10 @@ fn run(shared: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>, interval: Duration) {
                     disk_read_bps: usage.read_bytes as f64 / process_elapsed,
                     disk_write_bps: usage.written_bytes as f64 / process_elapsed,
                     state: map_state(process.status()),
-                    exe: process.exe().map(|p| p.display().to_string()).unwrap_or_default(),
+                    exe: process
+                        .exe()
+                        .map(|p| p.display().to_string())
+                        .unwrap_or_default(),
                     cmd: process
                         .cmd()
                         .iter()
@@ -346,7 +362,9 @@ fn map_state(status: sysinfo::ProcessStatus) -> ProcState {
     use sysinfo::ProcessStatus::*;
     match status {
         Run => ProcState::Run,
-        Sleep | Wakekill | Waking | Parked | LockBlocked | UninterruptibleDiskSleep => ProcState::Sleep,
+        Sleep | Wakekill | Waking | Parked | LockBlocked | UninterruptibleDiskSleep => {
+            ProcState::Sleep
+        }
         Idle => ProcState::Idle,
         Stop | Tracing => ProcState::Stop,
         Zombie => ProcState::Zombie,

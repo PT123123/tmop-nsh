@@ -38,12 +38,15 @@ export struct CoreCell {
 export struct DiskMini {
     name: string,
     detail: string,
+    size-text: string,
+    free-text: string,
     used-text: string,
     used-pct: float,
 }
 
 export struct NetMini {
     name: string,
+    ips: string,
     down: string,
     up: string,
     total: string,
@@ -58,6 +61,7 @@ export struct DiagRow {
     threshold: string,
     crossings: int,
     level: int,
+    level-text: string,
     spark: string,
 }
 

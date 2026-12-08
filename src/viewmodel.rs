@@ -22,6 +22,8 @@ const PROCESS_HISTORY: usize = 60;
 pub enum SortColumn {
     Name,
     Pid,
+    User,
+    Status,
     Cpu,
     Memory,
     Disk,
@@ -32,9 +34,23 @@ impl SortColumn {
         match value {
             "name" => Self::Name,
             "pid" => Self::Pid,
+            "user" => Self::User,
+            "status" => Self::Status,
             "memory" => Self::Memory,
             "disk" => Self::Disk,
             _ => Self::Cpu,
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Pid => "pid",
+            Self::User => "user",
+            Self::Status => "status",
+            Self::Cpu => "cpu",
+            Self::Memory => "memory",
+            Self::Disk => "disk",
         }
     }
 }
@@ -110,13 +126,20 @@ impl ViewModel {
             self.asc = !self.asc;
         } else {
             self.sort = column;
-            self.asc = matches!(column, SortColumn::Name);
+            self.asc = matches!(
+                column,
+                SortColumn::Name | SortColumn::User | SortColumn::Status
+            );
         }
         self.dirty = true;
     }
 
     pub fn select(&mut self, pid: i32) {
         self.selected_pid = pid;
+    }
+
+    pub fn sort_key(&self) -> &'static str {
+        self.sort.key()
     }
 
     /// Returns rows only when something changed, so the table model is not rebuilt every tick.
@@ -158,6 +181,17 @@ impl ViewModel {
             let ordering = match self.sort {
                 SortColumn::Name => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
                 SortColumn::Pid => a.pid.cmp(&b.pid),
+                SortColumn::User => a.user.to_lowercase().cmp(&b.user.to_lowercase()),
+                SortColumn::Status => {
+                    let rank = |state: ProcState| match state {
+                        ProcState::Run => 0,
+                        ProcState::Sleep | ProcState::Idle => 1,
+                        ProcState::Unknown => 2,
+                        ProcState::Stop | ProcState::Suspended => 3,
+                        ProcState::Zombie | ProcState::Dead => 4,
+                    };
+                    rank(a.state).cmp(&rank(b.state))
+                }
                 SortColumn::Cpu => a
                     .cpu_pct
                     .partial_cmp(&b.cpu_pct)
@@ -168,7 +202,13 @@ impl ViewModel {
                     .partial_cmp(&b.disk_bps())
                     .unwrap_or(std::cmp::Ordering::Equal),
             };
-            if self.asc { ordering } else { ordering.reverse() }
+            let ordering = if self.asc {
+                ordering
+            } else {
+                ordering.reverse()
+            };
+            // Keep the table stable when the primary key is equal.
+            ordering.then_with(|| a.pid.cmp(&b.pid))
         });
 
         let rows = filtered
@@ -180,7 +220,12 @@ impl ViewModel {
                     name: process.name.clone().into(),
                     initial: initial_of(&process.name).into(),
                     tone: tone_of(&process.name),
-                    user: if process.user.is_empty() { "-".to_string() } else { process.user.clone() }.into(),
+                    user: if process.user.is_empty() {
+                        "-".to_string()
+                    } else {
+                        process.user.clone()
+                    }
+                    .into(),
                     status: status.into(),
                     state_level,
                     cpu_text: cpu_text(process.cpu_pct).into(),
@@ -201,30 +246,40 @@ impl ViewModel {
             return None;
         }
         let pid = self.selected_pid as u32;
-        shared.processes.iter().find(|process| process.pid == pid).map(|process| {
-            let (status, _) = state_label(process.state);
-            SelectedInfo {
-                name: process.name.clone(),
-                exe: if process.exe.is_empty() { "-".to_string() } else { process.exe.clone() },
-                cmd: if process.cmd.is_empty() { "-".to_string() } else { truncate(&process.cmd, 120) },
-                stats: format!(
-                    "{} · CPU {} · 内存 {} · 磁盘 {}",
-                    status,
-                    cpu_text(process.cpu_pct),
-                    fmt::bytes(process.memory),
-                    fmt::bytes_rate(process.disk_bps())
-                ),
-                user: format!(
-                    "用户 {} · 父进程 {} · 运行 {}",
-                    if process.user.is_empty() { "-" } else { &process.user },
-                    process
+        shared
+            .processes
+            .iter()
+            .find(|process| process.pid == pid)
+            .map(|process| {
+                let (status, _) = state_label(process.state);
+                SelectedInfo {
+                    name: process.name.clone(),
+                    exe: if process.exe.is_empty() {
+                        "-".to_string()
+                    } else {
+                        process.exe.clone()
+                    },
+                    cmd: if process.cmd.is_empty() {
+                        "-".to_string()
+                    } else {
+                        truncate(&process.cmd, 220)
+                    },
+                    status: status.to_string(),
+                    user: if process.user.is_empty() {
+                        "-".to_string()
+                    } else {
+                        process.user.clone()
+                    },
+                    parent: process
                         .parent
                         .map(|pid| pid.to_string())
                         .unwrap_or_else(|| "-".to_string()),
-                    fmt::duration(process.run_time)
-                ),
-            }
-        })
+                    runtime: fmt::duration(process.run_time),
+                    cpu_text: cpu_text(process.cpu_pct),
+                    mem_text: fmt::bytes(process.memory),
+                    disk_text: fmt::bytes_rate(process.disk_bps()),
+                }
+            })
     }
 
     pub fn selected_chart(&self) -> (String, String) {
@@ -244,8 +299,13 @@ pub struct SelectedInfo {
     pub name: String,
     pub exe: String,
     pub cmd: String,
-    pub stats: String,
+    pub status: String,
     pub user: String,
+    pub parent: String,
+    pub runtime: String,
+    pub cpu_text: String,
+    pub mem_text: String,
+    pub disk_text: String,
 }
 
 pub struct OverviewUi {
@@ -313,10 +373,11 @@ pub fn overview_ui(shared: &Shared, diag: &DiagView) -> OverviewUi {
     } else {
         "系统运行良好".to_string()
     };
-    let busiest = shared
-        .processes
-        .iter()
-        .max_by(|a, b| a.cpu_pct.partial_cmp(&b.cpu_pct).unwrap_or(std::cmp::Ordering::Equal));
+    let busiest = shared.processes.iter().max_by(|a, b| {
+        a.cpu_pct
+            .partial_cmp(&b.cpu_pct)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     let detail = if hot > 0 {
         "快速采样捕获到异常，请打开诊断页查看具体指标与峰值。".to_string()
     } else if let Some(process) = busiest.filter(|p| p.cpu_pct > 25.0) {
@@ -328,7 +389,11 @@ pub fn overview_ui(shared: &Shared, diag: &DiagView) -> OverviewUi {
     } else {
         format!(
             "{} 上运行平稳，内存占用 {}，共 {} 个进程。",
-            if details.os_name.is_empty() { "当前系统" } else { &details.os_name },
+            if details.os_name.is_empty() {
+                "当前系统"
+            } else {
+                &details.os_name
+            },
             fmt::percent(snapshot.mem_percent()),
             snapshot.process_count
         )
@@ -357,11 +422,8 @@ pub fn overview_ui(shared: &Shared, diag: &DiagView) -> OverviewUi {
         })
         .collect();
 
-    let mut disks: Vec<&crate::core::model::DiskInfo> = details
-        .disks
-        .iter()
-        .filter(|disk| disk.total > 0)
-        .collect();
+    let mut disks: Vec<&crate::core::model::DiskInfo> =
+        details.disks.iter().filter(|disk| disk.total > 0).collect();
     disks.sort_by(|a, b| b.total.cmp(&a.total));
     let overview_disks = disks
         .into_iter()
@@ -370,14 +432,25 @@ pub fn overview_ui(shared: &Shared, diag: &DiagView) -> OverviewUi {
             let used = disk.total.saturating_sub(disk.available);
             let used_pct = (used as f64 / disk.total as f64 * 100.0) as f32;
             DiskMini {
-                name: if disk.mount.is_empty() { disk.name.clone() } else { disk.mount.clone() }.into(),
+                name: if disk.mount.is_empty() {
+                    disk.name.clone()
+                } else {
+                    disk.mount.clone()
+                }
+                .into(),
                 detail: format!(
                     "{} · {}",
-                    if disk.file_system.is_empty() { "-" } else { &disk.file_system },
+                    if disk.file_system.is_empty() {
+                        "-"
+                    } else {
+                        &disk.file_system
+                    },
                     disk.kind
                 )
                 .into(),
-                used_text: format!("{used_pct:.0}% · {} 可用", fmt::bytes(disk.available)).into(),
+                size_text: fmt::bytes(disk.total).into(),
+                free_text: fmt::bytes(disk.available).into(),
+                used_text: format!("{used_pct:.0}%").into(),
                 used_pct,
             }
         })
@@ -394,6 +467,7 @@ pub fn overview_ui(shared: &Shared, diag: &DiagView) -> OverviewUi {
         .take(3)
         .map(|net| NetMini {
             name: net.name.clone().into(),
+            ips: summarize_ips(&net.ips).into(),
             down: fmt::bytes_rate(net.received_bps).into(),
             up: fmt::bytes_rate(net.transmitted_bps).into(),
             total: format!(
@@ -436,7 +510,11 @@ pub fn overview_ui(shared: &Shared, diag: &DiagView) -> OverviewUi {
         ),
         cores: snapshot.per_core.clone(),
         core_cells,
-        core_subtitle: format!("{} 逻辑核心 · 最高 {:.0}%", snapshot.per_core.len(), snapshot.busiest_core()),
+        core_subtitle: format!(
+            "{} 逻辑核心 · 最高 {:.0}%",
+            snapshot.per_core.len(),
+            snapshot.busiest_core()
+        ),
         cpu_line,
         cpu_area,
         mem_line,
@@ -455,7 +533,11 @@ pub fn overview_ui(shared: &Shared, diag: &DiagView) -> OverviewUi {
         top_disk: top_disk(shared),
         overview_disks,
         overview_nets,
-        sys_os: if details.os_name.is_empty() { "-".to_string() } else { details.os_name.clone() },
+        sys_os: if details.os_name.is_empty() {
+            "-".to_string()
+        } else {
+            details.os_name.clone()
+        },
         sys_uptime: fmt::duration(snapshot.uptime),
         sys_procs: snapshot.process_count.to_string(),
         sys_frequency: format!("{} 核", snapshot.per_core.len()),
@@ -526,7 +608,11 @@ pub fn diag_ui(view: &DiagView, snapshot: &SystemSnapshot) -> DiagUi {
             "{} ms 采样 · {} 个样本 · {}",
             view.interval_ms,
             view.sample_count,
-            if view.paused { "已暂停" } else { "运行中" }
+            if view.paused {
+                "已暂停"
+            } else {
+                "运行中"
+            }
         ),
         verdict,
         verdict_detail,
@@ -586,13 +672,28 @@ pub fn system_ui(shared: &Shared) -> SystemUi {
                 .copied()
                 .unwrap_or((0.0, 0.0));
             DiskRow {
-                name: if disk.mount.is_empty() { disk.name.clone() } else { disk.mount.clone() }.into(),
+                name: if disk.mount.is_empty() {
+                    disk.name.clone()
+                } else {
+                    disk.mount.clone()
+                }
+                .into(),
                 mount: disk.name.clone().into(),
-                fs: if disk.file_system.is_empty() { "-".to_string() } else { disk.file_system.clone() }.into(),
+                fs: if disk.file_system.is_empty() {
+                    "-".to_string()
+                } else {
+                    disk.file_system.clone()
+                }
+                .into(),
                 size: fmt::bytes(disk.total).into(),
                 free: fmt::bytes(disk.available).into(),
                 kind: disk.kind.clone().into(),
-                rate: format!("读 {} · 写 {}", fmt::bytes_rate(read_bps), fmt::bytes_rate(write_bps)).into(),
+                rate: format!(
+                    "读 {} · 写 {}",
+                    fmt::bytes_rate(read_bps),
+                    fmt::bytes_rate(write_bps)
+                )
+                .into(),
                 ring: ring_arc(used_pct.round() as i32).into(),
                 used_pct,
             }
@@ -609,7 +710,10 @@ pub fn system_ui(shared: &Shared) -> SystemUi {
         .networks
         .iter()
         .map(|net| {
-            let (rx_bps, tx_bps) = net_rates.get(net.name.as_str()).copied().unwrap_or((0.0, 0.0));
+            let (rx_bps, tx_bps) = net_rates
+                .get(net.name.as_str())
+                .copied()
+                .unwrap_or((0.0, 0.0));
             NetRow {
                 name: net.name.clone().into(),
                 mac: if net.mac.is_empty() || net.mac == "00:00:00:00:00:00" {
@@ -618,25 +722,15 @@ pub fn system_ui(shared: &Shared) -> SystemUi {
                     net.mac.clone()
                 }
                 .into(),
-                ips: {
-                    let ipv4: Vec<&str> = net.ips.iter().filter(|ip| !ip.contains(':')).map(|ip| ip.as_str()).collect();
-                    let shown: Vec<&str> = if ipv4.is_empty() {
-                        net.ips.iter().take(2).map(|ip| ip.as_str()).collect()
-                    } else {
-                        ipv4.iter().take(2).copied().collect()
-                    };
-                    if shown.is_empty() {
-                        "-".to_string()
-                    } else if net.ips.len() > shown.len() {
-                        format!("{} 等 {} 个地址", shown.join(" · "), net.ips.len())
-                    } else {
-                        shown.join(" · ")
-                    }
-                }
-                .into(),
+                ips: summarize_ips(&net.ips).into(),
                 rx: fmt::bytes(net.total_received).into(),
                 tx: fmt::bytes(net.total_transmitted).into(),
-                rate: format!("↓ {} · ↑ {}", fmt::bytes_rate(rx_bps), fmt::bytes_rate(tx_bps)).into(),
+                rate: format!(
+                    "↓ {} · ↑ {}",
+                    fmt::bytes_rate(rx_bps),
+                    fmt::bytes_rate(tx_bps)
+                )
+                .into(),
             }
         })
         .collect();
@@ -644,7 +738,11 @@ pub fn system_ui(shared: &Shared) -> SystemUi {
     let swap = if snapshot.swap_total == 0 {
         "无".to_string()
     } else {
-        format!("{} / {}", fmt::bytes(snapshot.swap_used), fmt::bytes(snapshot.swap_total))
+        format!(
+            "{} / {}",
+            fmt::bytes(snapshot.swap_used),
+            fmt::bytes(snapshot.swap_total)
+        )
     };
     let swap_pct = if snapshot.swap_total == 0 {
         0.0
@@ -660,8 +758,16 @@ pub fn system_ui(shared: &Shared) -> SystemUi {
         user: fallback(&details.user_name),
         cpu_brand: fallback(&details.cpu_brand),
         arch: fallback(&details.cpu_arch),
-        physical: if details.physical_cores == 0 { "-".to_string() } else { details.physical_cores.to_string() },
-        logical: if details.logical_cores == 0 { "-".to_string() } else { details.logical_cores.to_string() },
+        physical: if details.physical_cores == 0 {
+            "-".to_string()
+        } else {
+            details.physical_cores.to_string()
+        },
+        logical: if details.logical_cores == 0 {
+            "-".to_string()
+        } else {
+            details.logical_cores.to_string()
+        },
         mem_total: fmt::bytes(snapshot.mem_total),
         mem_used: fmt::bytes(snapshot.mem_used),
         mem_free: fmt::bytes(snapshot.mem_available),
@@ -669,7 +775,11 @@ pub fn system_ui(shared: &Shared) -> SystemUi {
         mem_pct: snapshot.mem_percent(),
         swap_pct,
         uptime: fmt::duration(snapshot.uptime),
-        boot_time: if details.boot_time == 0 { "-".to_string() } else { fmt::timestamp(details.boot_time) },
+        boot_time: if details.boot_time == 0 {
+            "-".to_string()
+        } else {
+            fmt::timestamp(details.boot_time)
+        },
         process_count: snapshot.process_count.to_string(),
         disks,
         networks,
@@ -688,13 +798,23 @@ fn to_diag_row(metric: &MetricView) -> DiagRow {
         threshold: metric.threshold.clone().into(),
         crossings: metric.crossings as i32,
         level: metric.level as i32,
+        level_text: match metric.level {
+            2 => "超阈",
+            1 => "接近",
+            _ => "正常",
+        }
+        .into(),
         spark: spark.into(),
     }
 }
 
 fn top_cpu(shared: &Shared) -> Vec<TopProcess> {
     let mut processes: Vec<&ProcessInfo> = shared.processes.iter().collect();
-    processes.sort_by(|a, b| b.cpu_pct.partial_cmp(&a.cpu_pct).unwrap_or(std::cmp::Ordering::Equal));
+    processes.sort_by(|a, b| {
+        b.cpu_pct
+            .partial_cmp(&a.cpu_pct)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     processes
         .into_iter()
         .take(5)
@@ -709,14 +829,27 @@ fn top_memory(shared: &Shared) -> Vec<TopProcess> {
     processes
         .into_iter()
         .take(5)
-        .map(|process| top_entry(process, (process.memory as f64 / total as f64 * 100.0) as f32))
+        .map(|process| {
+            top_entry(
+                process,
+                (process.memory as f64 / total as f64 * 100.0) as f32,
+            )
+        })
         .collect()
 }
 
 fn top_disk(shared: &Shared) -> Vec<TopProcess> {
     let mut processes: Vec<&ProcessInfo> = shared.processes.iter().collect();
-    processes.sort_by(|a, b| b.disk_bps().partial_cmp(&a.disk_bps()).unwrap_or(std::cmp::Ordering::Equal));
-    let peak = processes.first().map(|process| process.disk_bps()).unwrap_or(0.0).max(1.0);
+    processes.sort_by(|a, b| {
+        b.disk_bps()
+            .partial_cmp(&a.disk_bps())
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let peak = processes
+        .first()
+        .map(|process| process.disk_bps())
+        .unwrap_or(0.0)
+        .max(1.0);
     processes
         .into_iter()
         .take(5)
@@ -838,9 +971,9 @@ fn initial_of(name: &str) -> String {
 }
 
 fn tone_of(name: &str) -> i32 {
-    let hash = name
-        .bytes()
-        .fold(0u32, |accumulator, byte| accumulator.wrapping_mul(31).wrapping_add(byte as u32));
+    let hash = name.bytes().fold(0u32, |accumulator, byte| {
+        accumulator.wrapping_mul(31).wrapping_add(byte as u32)
+    });
     (hash % 5) as i32
 }
 
@@ -859,6 +992,26 @@ fn truncate(value: &str, max_chars: usize) -> String {
         let mut out: String = value.chars().take(max_chars).collect();
         out.push('…');
         out
+    }
+}
+
+fn summarize_ips(ips: &[String]) -> String {
+    let ipv4: Vec<&str> = ips
+        .iter()
+        .filter(|ip| !ip.contains(':'))
+        .map(|ip| ip.as_str())
+        .collect();
+    let shown: Vec<&str> = if ipv4.is_empty() {
+        ips.iter().take(2).map(|ip| ip.as_str()).collect()
+    } else {
+        ipv4.iter().take(2).copied().collect()
+    };
+    if shown.is_empty() {
+        "-".to_string()
+    } else if ips.len() > shown.len() {
+        format!("{} 等 {} 个地址", shown.join(" · "), ips.len())
+    } else {
+        shown.join(" · ")
     }
 }
 

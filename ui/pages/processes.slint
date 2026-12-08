@@ -1,8 +1,8 @@
-import { ListView } from "std-widgets.slint";
+import { ListView, ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { ProcessRow } from "../models.slint";
 import {
-    Card, AppButton, MiniStat, SearchBox, Segmented, SortHeader, ProcessRowItem, Sparkline,
+    Card, AppButton, MiniStat, SearchBox, Segmented, SortHeader, ProcessRowItem, Sparkline, MenuItem,
 } from "../widgets.slint";
 
 export component ProcessesPage inherits Rectangle {
@@ -17,8 +17,13 @@ export component ProcessesPage inherits Rectangle {
     in property <string> selected-name;
     in property <string> selected-exe;
     in property <string> selected-cmd;
+    in property <string> selected-status;
     in property <string> selected-user;
-    in property <string> selected-stats;
+    in property <string> selected-parent;
+    in property <string> selected-runtime;
+    in property <string> selected-cpu-text;
+    in property <string> selected-mem-text;
+    in property <string> selected-disk-text;
     in property <string> selected-cpu-line;
     in property <string> selected-cpu-area;
     in property <string> cpu-text;
@@ -35,6 +40,13 @@ export component ProcessesPage inherits Rectangle {
     in property <string> net-area;
     in property <bool> diag-paused;
 
+    // Right-click context menu
+    in-out property <bool> context-open: false;
+    in-out property <int> context-pid: -1;
+    in-out property <string> context-name;
+    in-out property <length> context-x: 0px;
+    in-out property <length> context-y: 0px;
+
     callback search-changed(string);
     callback set-filter(int);
     callback sort-by(string);
@@ -42,6 +54,8 @@ export component ProcessesPage inherits Rectangle {
     callback select-process(int);
     callback ask-kill(int);
     callback copy-path();
+    callback copy-pid();
+    callback copy-command();
     callback open-location();
 
     background: transparent;
@@ -65,7 +79,7 @@ export component ProcessesPage inherits Rectangle {
                     vertical-alignment: center;
                 }
                 Text {
-                    text: root.total + " 个进程 · " + root.app-count + " 个在运行 · 每秒刷新";
+                    text: root.total + " 个进程 · " + root.app-count + " 个在运行 · 单击选中，右击更多操作，双击打开位置";
                     color: Theme.faint;
                     font-size: 10px;
                     vertical-alignment: center;
@@ -93,241 +107,467 @@ export component ProcessesPage inherits Rectangle {
             MiniStat { horizontal-stretch: 1; title: "网络"; value: root.net-text; line: root.net-line; area: root.net-area; accent: Theme.cyan; }
         }
 
-        Card {
+        HorizontalLayout {
             vertical-stretch: 1;
+            spacing: 10px;
 
-            VerticalLayout {
-                padding: 10px;
-                spacing: 7px;
+            // Process table
+            Card {
+                horizontal-stretch: 1;
 
-                HorizontalLayout {
-                    spacing: 8px;
-                    cross-axis-alignment: center;
-                    Segmented {
-                        width: 250px;
-                        options: ["全部", "运行中", "睡眠", "高占用"];
-                        current <=> root.filter;
-                        changed(index) => { root.set-filter(index); }
-                    }
-                    SearchBox {
-                        width: 290px;
-                        text <=> root.search-text;
-                        edited(value) => { root.search-changed(value); }
-                    }
-                    Text {
-                        text: "显示 " + root.processes.length + " 个";
-                        color: Theme.faint;
-                        font-size: 10px;
-                        vertical-alignment: center;
-                    }
-                    Rectangle { horizontal-stretch: 1; background: transparent; }
-                    Text {
-                        text: root.diag-paused ? "采样已暂停" : "实时更新";
-                        color: root.diag-paused ? Theme.orange : Theme.green;
-                        font-size: 9px;
-                        vertical-alignment: center;
-                    }
-                }
-
-                Rectangle {
-                    height: 30px;
-                    border-radius: 7px;
-                    background: #0C131E;
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 7px;
 
                     HorizontalLayout {
-                        padding-left: 10px;
-                        padding-right: 12px;
                         spacing: 8px;
                         cross-axis-alignment: center;
-
-                        Rectangle { width: 26px; height: 1px; background: transparent; }
-                        SortHeader {
-                            label: "名称";
-                            column: "name";
-                            active: root.sort-col;
-                            asc: root.sort-asc;
-                            horizontal-stretch: 3;
-                            min-width: 140px;
-                            sort(column) => { root.sort-by(column); }
+                        Segmented {
+                            width: 250px;
+                            options: ["全部", "运行中", "睡眠", "高占用"];
+                            current <=> root.filter;
+                            changed(index) => { root.set-filter(index); }
                         }
-                        SortHeader {
-                            label: "PID";
-                            column: "pid";
-                            active: root.sort-col;
-                            asc: root.sort-asc;
-                            width: 54px;
-                            sort(column) => { root.sort-by(column); }
+                        SearchBox {
+                            width: 270px;
+                            text <=> root.search-text;
+                            edited(value) => { root.search-changed(value); }
                         }
                         Text {
-                            text: "用户";
-                            color: Theme.muted;
-                            font-size: 9px;
-                            font-weight: 700;
-                            width: 92px;
+                            text: "显示 " + root.processes.length + " 个";
+                            color: Theme.faint;
+                            font-size: 10px;
                             vertical-alignment: center;
+                        }
+                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                        Rectangle {
+                            width: 6px;
+                            height: 6px;
+                            border-radius: 3px;
+                            background: root.diag-paused ? Theme.orange : Theme.green;
                         }
                         Text {
-                            text: "状态";
-                            color: Theme.muted;
+                            text: root.diag-paused ? "采样已暂停" : "实时更新";
+                            color: root.diag-paused ? Theme.orange : Theme.green;
                             font-size: 9px;
-                            font-weight: 700;
-                            width: 62px;
                             vertical-alignment: center;
-                        }
-                        SortHeader {
-                            label: "CPU";
-                            column: "cpu";
-                            active: root.sort-col;
-                            asc: root.sort-asc;
-                            width: 76px;
-                            sort(column) => { root.sort-by(column); }
-                        }
-                        SortHeader {
-                            label: "内存";
-                            column: "memory";
-                            active: root.sort-col;
-                            asc: root.sort-asc;
-                            width: 80px;
-                            sort(column) => { root.sort-by(column); }
-                        }
-                        SortHeader {
-                            label: "磁盘";
-                            column: "disk";
-                            active: root.sort-col;
-                            asc: root.sort-asc;
-                            width: 86px;
-                            sort(column) => { root.sort-by(column); }
                         }
                     }
-                }
 
-                Rectangle {
-                    vertical-stretch: 1;
+                    Rectangle {
+                        height: 30px;
+                        border-radius: 7px;
+                        background: #0C131E;
 
-                    ListView {
-                        height: 100%;
-                        for item[i] in root.processes : ProcessRowItem {
-                            data: item;
-                            selected: root.selected-pid == item.pid;
-                            clicked => {
-                                root.selected-pid = item.pid;
-                                root.select-process(item.pid);
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 12px;
+                            spacing: 8px;
+                            cross-axis-alignment: center;
+
+                            Rectangle { width: 26px; height: 1px; background: transparent; }
+                            SortHeader {
+                                label: "名称";
+                                column: "name";
+                                active: root.sort-col;
+                                asc: root.sort-asc;
+                                horizontal-stretch: 3;
+                                min-width: 140px;
+                                sort(column) => { root.sort-by(column); }
+                            }
+                            SortHeader {
+                                label: "PID";
+                                column: "pid";
+                                active: root.sort-col;
+                                asc: root.sort-asc;
+                                width: 54px;
+                                sort(column) => { root.sort-by(column); }
+                            }
+                            SortHeader {
+                                label: "用户";
+                                column: "user";
+                                active: root.sort-col;
+                                asc: root.sort-asc;
+                                width: 92px;
+                                sort(column) => { root.sort-by(column); }
+                            }
+                            SortHeader {
+                                label: "状态";
+                                column: "status";
+                                active: root.sort-col;
+                                asc: root.sort-asc;
+                                width: 62px;
+                                sort(column) => { root.sort-by(column); }
+                            }
+                            SortHeader {
+                                label: "CPU";
+                                column: "cpu";
+                                active: root.sort-col;
+                                asc: root.sort-asc;
+                                width: 76px;
+                                sort(column) => { root.sort-by(column); }
+                            }
+                            SortHeader {
+                                label: "内存";
+                                column: "memory";
+                                active: root.sort-col;
+                                asc: root.sort-asc;
+                                width: 80px;
+                                sort(column) => { root.sort-by(column); }
+                            }
+                            SortHeader {
+                                label: "磁盘";
+                                column: "disk";
+                                active: root.sort-col;
+                                asc: root.sort-asc;
+                                width: 86px;
+                                sort(column) => { root.sort-by(column); }
                             }
                         }
                     }
 
-                    if root.processes.length == 0 : Text {
-                        width: 100%;
-                        height: 100%;
-                        text: root.search-text == "" ? "正在采集进程…" : "没有匹配的进程";
-                        color: Theme.faint;
+                    Rectangle {
+                        vertical-stretch: 1;
+
+                        ListView {
+                            height: 100%;
+                            for item[i] in root.processes : ProcessRowItem {
+                                data: item;
+                                selected: root.selected-pid == item.pid;
+                                clicked => {
+                                    root.selected-pid = item.pid;
+                                    root.context-open = false;
+                                    root.select-process(item.pid);
+                                }
+                                activated => {
+                                    root.selected-pid = item.pid;
+                                    root.select-process(item.pid);
+                                    root.open-location();
+                                }
+                                context-menu(pid, name, x, y) => {
+                                    root.selected-pid = pid;
+                                    root.select-process(pid);
+                                    root.context-pid = pid;
+                                    root.context-name = name;
+                                    root.context-x = x - root.absolute-position.x;
+                                    root.context-y = y - root.absolute-position.y;
+                                    root.context-open = true;
+                                }
+                            }
+                        }
+
+                        if root.processes.length == 0 : Text {
+                            width: 100%;
+                            height: 100%;
+                            text: root.search-text == "" ? "正在采集进程…" : "没有匹配的进程";
+                            color: Theme.faint;
+                            font-size: 11px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            // Detail sidebar
+            Card {
+                width: 300px;
+
+                if root.selected-pid > 0 : ScrollView {
+                    content-width: self.width;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 14px;
+                        spacing: 8px;
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            cross-axis-alignment: center;
+                            Rectangle {
+                                width: 38px;
+                                height: 38px;
+                                border-radius: 11px;
+                                background: @linear-gradient(135deg, #2E6BFF 0%, #7A4BE8 100%);
+                                Text {
+                                    width: 100%;
+                                    height: 100%;
+                                    text: "P";
+                                    color: #FFFFFF;
+                                    font-size: 15px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 1px;
+                                Text {
+                                    text: root.selected-name;
+                                    color: Theme.text;
+                                    font-size: 14px;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                    wrap: no-wrap;
+                                }
+                                Text {
+                                    text: "PID " + root.selected-pid + " · " + root.selected-status;
+                                    color: Theme.faint;
+                                    font-size: 9px;
+                                    overflow: elide;
+                                    wrap: no-wrap;
+                                }
+                            }
+                        }
+
+                        Rectangle { height: 1px; background: Theme.stroke-soft; }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                height: 46px;
+                                border-radius: 8px;
+                                background: Theme.panel-2;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Text { text: "CPU"; color: Theme.faint; font-size: 8px; font-weight: 700; horizontal-alignment: center; }
+                                    Text { text: root.selected-cpu-text; color: Theme.blue; font-size: 12px; font-weight: 700; horizontal-alignment: center; }
+                                }
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                height: 46px;
+                                border-radius: 8px;
+                                background: Theme.panel-2;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Text { text: "内存"; color: Theme.faint; font-size: 8px; font-weight: 700; horizontal-alignment: center; }
+                                    Text { text: root.selected-mem-text; color: Theme.purple; font-size: 12px; font-weight: 700; horizontal-alignment: center; }
+                                }
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                height: 46px;
+                                border-radius: 8px;
+                                background: Theme.panel-2;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Text { text: "磁盘"; color: Theme.faint; font-size: 8px; font-weight: 700; horizontal-alignment: center; }
+                                    Text { text: root.selected-disk-text; color: Theme.orange; font-size: 12px; font-weight: 700; horizontal-alignment: center; }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text { text: "用户"; color: Theme.faint; font-size: 9px; width: 46px; }
+                            Text { text: root.selected-user; color: Theme.muted; font-size: 9px; horizontal-stretch: 1; horizontal-alignment: right; overflow: elide; wrap: no-wrap; }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text { text: "父进程"; color: Theme.faint; font-size: 9px; width: 46px; }
+                            Text { text: root.selected-parent; color: Theme.muted; font-size: 9px; horizontal-stretch: 1; horizontal-alignment: right; }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text { text: "运行时长"; color: Theme.faint; font-size: 9px; width: 46px; }
+                            Text { text: root.selected-runtime; color: Theme.muted; font-size: 9px; horizontal-stretch: 1; horizontal-alignment: right; overflow: elide; wrap: no-wrap; }
+                        }
+
+                        Rectangle { height: 1px; background: Theme.stroke-soft; }
+
+                        Text { text: "可执行文件"; color: Theme.faint; font-size: 8px; font-weight: 700; letter-spacing: 0.5px; }
+                        Text {
+                            text: root.selected-exe;
+                            color: Theme.muted;
+                            font-size: 9px;
+                            wrap: word-wrap;
+                        }
+
+                        Text { text: "命令行"; color: Theme.faint; font-size: 8px; font-weight: 700; letter-spacing: 0.5px; }
+                        Text {
+                            text: root.selected-cmd;
+                            color: Theme.faint;
+                            font-size: 9px;
+                            wrap: word-wrap;
+                            max-height: 52px;
+                            overflow: elide;
+                        }
+
+                        Rectangle { height: 1px; background: Theme.stroke-soft; }
+
+                        HorizontalLayout {
+                            Text { text: "CPU 趋势"; color: Theme.faint; font-size: 8px; font-weight: 700; horizontal-stretch: 1; }
+                            Text { text: "近 15 秒"; color: Theme.faint; font-size: 8px; }
+                        }
+                        Sparkline {
+                            line: root.selected-cpu-line;
+                            area: root.selected-cpu-area;
+                            accent: Theme.blue;
+                            show-grid: true;
+                            height: 48px;
+                        }
+
+                        GridLayout {
+                            spacing: 6px;
+                            AppButton {
+                                row: 0;
+                                col: 0;
+                                text: "结束任务";
+                                danger: true;
+                                clicked => { root.ask-kill(root.selected-pid); }
+                            }
+                            AppButton {
+                                row: 0;
+                                col: 1;
+                                text: "打开位置";
+                                clicked => { root.open-location(); }
+                            }
+                            AppButton {
+                                row: 1;
+                                col: 0;
+                                text: "复制路径";
+                                clicked => { root.copy-path(); }
+                            }
+                            AppButton {
+                                row: 1;
+                                col: 1;
+                                text: "复制命令行";
+                                clicked => { root.copy-command(); }
+                            }
+                            AppButton {
+                                row: 2;
+                                col: 0;
+                                text: "复制 PID";
+                                clicked => { root.copy-pid(); }
+                            }
+                        }
+                    }
+                }
+
+                if root.selected-pid <= 0 : VerticalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    Rectangle {
+                        width: 52px;
+                        height: 52px;
+                        border-radius: 16px;
+                        background: Theme.panel-2;
+                        Text {
+                            width: 100%;
+                            height: 100%;
+                            text: "?";
+                            color: Theme.faint;
+                            font-size: 22px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        text: "未选择进程";
+                        color: Theme.muted;
                         font-size: 11px;
                         horizontal-alignment: center;
-                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "单击一行查看详情\n右击打开操作菜单";
+                        color: Theme.faint;
+                        font-size: 9px;
+                        horizontal-alignment: center;
                     }
                 }
             }
         }
+    }
 
-        Card {
-            height: 104px;
+    // Dismiss layer
+    if root.context-open : Rectangle {
+        width: 100%;
+        height: 100%;
+        background: transparent;
+        TouchArea {
+            clicked => { root.context-open = false; }
+        }
+    }
 
-            if root.selected-pid > 0 : HorizontalLayout {
-                padding: 14px;
-                spacing: 16px;
-                cross-axis-alignment: center;
+    // Context menu
+    if root.context-open : Rectangle {
+        x: root.context-x + 200px > root.width ? root.width - 204px : root.context-x;
+        y: root.context-y + 228px > root.height ? root.height - 232px : root.context-y;
+        width: 196px;
+        height: 224px;
+        border-radius: 11px;
+        background: #131C29;
+        border-width: 1px;
+        border-color: Theme.stroke;
 
-                VerticalLayout {
-                    horizontal-stretch: 3;
-                    spacing: 3px;
-                    Text {
-                        text: root.selected-name + "  ·  PID " + root.selected-pid;
-                        color: Theme.text;
-                        font-size: 13px;
-                        font-weight: 600;
-                        overflow: elide;
-                        wrap: no-wrap;
-                    }
-                    Text {
-                        text: root.selected-exe;
-                        color: Theme.muted;
-                        font-size: 9px;
-                        overflow: elide;
-                        wrap: no-wrap;
-                    }
-                    Text {
-                        text: root.selected-cmd;
-                        color: Theme.faint;
-                        font-size: 9px;
-                        overflow: elide;
-                        wrap: no-wrap;
-                    }
+        VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+
+            VerticalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 0px;
+                Text {
+                    text: root.context-name;
+                    color: Theme.text;
+                    font-size: 11px;
+                    font-weight: 600;
+                    overflow: elide;
+                    wrap: no-wrap;
                 }
-
-                VerticalLayout {
-                    horizontal-stretch: 2;
-                    spacing: 3px;
-                    Text {
-                        text: "进程信息";
-                        color: Theme.faint;
-                        font-size: 8px;
-                        font-weight: 700;
-                        letter-spacing: 0.5px;
-                    }
-                    Text {
-                        text: root.selected-stats;
-                        color: Theme.muted;
-                        font-size: 10px;
-                        wrap: word-wrap;
-                    }
-                    Text {
-                        text: root.selected-user;
-                        color: Theme.faint;
-                        font-size: 9px;
-                        overflow: elide;
-                        wrap: no-wrap;
-                    }
-                }
-
-                VerticalLayout {
-                    width: 176px;
-                    spacing: 3px;
-                    Text {
-                        text: "CPU 趋势";
-                        color: Theme.faint;
-                        font-size: 8px;
-                        font-weight: 700;
-                    }
-                    Sparkline {
-                        line: root.selected-cpu-line;
-                        area: root.selected-cpu-area;
-                        accent: Theme.blue;
-                        height: 40px;
-                    }
-                }
-
-                VerticalLayout {
-                    width: 92px;
-                    spacing: 6px;
-                    AppButton {
-                        text: "复制路径";
-                        clicked => { root.copy-path(); }
-                    }
-                    AppButton {
-                        text: "打开位置";
-                        clicked => { root.open-location(); }
-                    }
+                Text {
+                    text: "PID " + root.context-pid;
+                    color: Theme.faint;
+                    font-size: 8px;
                 }
             }
 
-            if root.selected-pid <= 0 : Text {
-                width: 100%;
-                height: 100%;
-                text: "选择一个进程查看路径、命令行与 CPU 趋势";
-                color: Theme.faint;
-                font-size: 10px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            Rectangle { height: 1px; background: Theme.stroke-soft; }
+
+            MenuItem {
+                label: "结束任务";
+                danger: true;
+                icon: @image-url("../icons/trash.svg");
+                clicked => {
+                    root.context-open = false;
+                    root.ask-kill(root.context-pid);
+                }
+            }
+            MenuItem {
+                label: "复制命令行";
+                icon: @image-url("../icons/terminal.svg");
+                clicked => {
+                    root.context-open = false;
+                    root.copy-command();
+                }
+            }
+            MenuItem {
+                label: "复制路径";
+                icon: @image-url("../icons/copy.svg");
+                clicked => {
+                    root.context-open = false;
+                    root.copy-path();
+                }
+            }
+            MenuItem {
+                label: "复制 PID";
+                icon: @image-url("../icons/copy.svg");
+                clicked => {
+                    root.context-open = false;
+                    root.copy-pid();
+                }
+            }
+            MenuItem {
+                label: "打开文件位置";
+                icon: @image-url("../icons/folder.svg");
+                clicked => {
+                    root.context-open = false;
+                    root.open-location();
+                }
             }
         }
     }

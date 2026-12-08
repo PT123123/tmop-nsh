@@ -44,8 +44,17 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     {
         let vm = vm.clone();
+        let weak = ui.as_weak();
         ui.on_sort_by(move |column| {
-            vm.borrow_mut().toggle_sort(column.as_str());
+            let (key, asc) = {
+                let mut state = vm.borrow_mut();
+                state.toggle_sort(column.as_str());
+                (state.sort_key(), state.asc)
+            };
+            if let Some(ui) = weak.upgrade() {
+                ui.set_sort_col(key.into());
+                ui.set_sort_asc(asc);
+            }
         });
     }
     {
@@ -123,7 +132,11 @@ fn main() -> Result<(), slint::PlatformError> {
                 show_toast(
                     &ui,
                     &toast,
-                    if paused { "诊断采样已暂停" } else { "诊断采样已继续" },
+                    if paused {
+                        "诊断采样已暂停"
+                    } else {
+                        "诊断采样已继续"
+                    },
                 );
             }
         });
@@ -171,6 +184,40 @@ fn main() -> Result<(), slint::PlatformError> {
             {
                 Ok(()) => "诊断报告已复制到剪贴板".to_string(),
                 Err(error) => format!("复制失败：{error}"),
+            };
+            if let Some(ui) = weak.upgrade() {
+                show_toast(&ui, &toast, message);
+            }
+        });
+    }
+    {
+        let vm = vm.clone();
+        let weak = ui.as_weak();
+        let toast = toast.clone();
+        ui.on_copy_pid(move || {
+            let pid = vm.borrow().selected_pid;
+            let message = if pid <= 0 {
+                "没有选择进程".to_string()
+            } else {
+                copy_text(pid.to_string())
+            };
+            if let Some(ui) = weak.upgrade() {
+                show_toast(&ui, &toast, message);
+            }
+        });
+    }
+    {
+        let vm = vm.clone();
+        let shared = shared.clone();
+        let weak = ui.as_weak();
+        let toast = toast.clone();
+        ui.on_copy_command(move || {
+            let pid = vm.borrow().selected_pid;
+            let cmd = selected_cmd(&shared, pid);
+            let message = if cmd.is_empty() {
+                "没有可复制的命令行".to_string()
+            } else {
+                copy_text(cmd)
             };
             if let Some(ui) = weak.upgrade() {
                 show_toast(&ui, &toast, message);
@@ -254,6 +301,30 @@ fn selected_exe(shared: &Arc<Mutex<crate::core::sampler::Shared>>, pid: i32) -> 
         .unwrap_or_default()
 }
 
+fn selected_cmd(shared: &Arc<Mutex<crate::core::sampler::Shared>>, pid: i32) -> String {
+    if pid <= 0 {
+        return String::new();
+    }
+    shared
+        .lock()
+        .ok()
+        .and_then(|guard| {
+            guard
+                .processes
+                .iter()
+                .find(|process| process.pid == pid as u32)
+                .map(|process| process.cmd.clone())
+        })
+        .unwrap_or_default()
+}
+
+fn copy_text(value: String) -> String {
+    match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_text(value)) {
+        Ok(()) => "已复制到剪贴板".to_string(),
+        Err(error) => format!("复制失败：{error}"),
+    }
+}
+
 fn open_location(exe: &str) -> String {
     if exe.is_empty() || !std::path::Path::new(exe).exists() {
         return "找不到可执行文件路径".to_string();
@@ -263,10 +334,17 @@ fn open_location(exe: &str) -> String {
             .arg(format!("/select,{exe}"))
             .spawn()
     } else if cfg!(target_os = "macos") {
-        std::process::Command::new("open").arg("-R").arg(exe).spawn()
+        std::process::Command::new("open")
+            .arg("-R")
+            .arg(exe)
+            .spawn()
     } else {
         std::process::Command::new("xdg-open")
-            .arg(std::path::Path::new(exe).parent().unwrap_or(std::path::Path::new(".")))
+            .arg(
+                std::path::Path::new(exe)
+                    .parent()
+                    .unwrap_or(std::path::Path::new(".")),
+            )
             .spawn()
     };
     match spawned {
@@ -366,8 +444,13 @@ fn apply_ui(
         ui.set_selected_name(info.name.into());
         ui.set_selected_exe(info.exe.into());
         ui.set_selected_cmd(info.cmd.into());
+        ui.set_selected_status(info.status.into());
         ui.set_selected_user(info.user.into());
-        ui.set_selected_stats(info.stats.into());
+        ui.set_selected_parent(info.parent.into());
+        ui.set_selected_runtime(info.runtime.into());
+        ui.set_selected_cpu_text(info.cpu_text.into());
+        ui.set_selected_mem_text(info.mem_text.into());
+        ui.set_selected_disk_text(info.disk_text.into());
         ui.set_selected_cpu_line(chart.0.into());
         ui.set_selected_cpu_area(chart.1.into());
     } else {
@@ -375,8 +458,13 @@ fn apply_ui(
         ui.set_selected_name("".into());
         ui.set_selected_exe("".into());
         ui.set_selected_cmd("".into());
+        ui.set_selected_status("".into());
         ui.set_selected_user("".into());
-        ui.set_selected_stats("".into());
+        ui.set_selected_parent("".into());
+        ui.set_selected_runtime("".into());
+        ui.set_selected_cpu_text("".into());
+        ui.set_selected_mem_text("".into());
+        ui.set_selected_disk_text("".into());
         ui.set_selected_cpu_line("".into());
         ui.set_selected_cpu_area("".into());
     }
@@ -423,14 +511,22 @@ fn apply_ui(
     ui.set_status_left(
         format!(
             "{} · {} ms 采样 · {} 个进程",
-            if paused { "采样已暂停" } else { "实时采样中" },
+            if paused {
+                "采样已暂停"
+            } else {
+                "实时采样中"
+            },
             interval_ms,
             total
         )
         .into(),
     );
     ui.set_status_right(
-        format!("TMOP Slint v0.2.0 · GPL-3.0 · {}", crate::core::format::clock_now()).into(),
+        format!(
+            "TMOP Slint v0.3.0 · GPL-3.0 · {}",
+            crate::core::format::clock_now()
+        )
+        .into(),
     );
 
     let toast_text = {

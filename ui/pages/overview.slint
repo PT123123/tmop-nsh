@@ -2,7 +2,7 @@ import { Theme } from "../theme.slint";
 import { TopProcess, CoreCell, DiskMini, NetMini } from "../models.slint";
 import {
     Card, StatCard, HealthRing, Pill, Segmented,
-    CoreCellView, DiskMiniRow, NetMiniRow, TopProcessRow,
+    CoreCellView, DiskMiniRow, NetMiniRow, TopProcessRow, TopTableHeader,
 } from "../widgets.slint";
 
 export component OverviewPage inherits Rectangle {
@@ -190,7 +190,7 @@ export component OverviewPage inherits Rectangle {
                 spacing: 10px;
 
                 Card {
-                    height: 150px;
+                    height: 138px;
 
                     VerticalLayout {
                         padding: 14px;
@@ -213,7 +213,7 @@ export component OverviewPage inherits Rectangle {
                         }
 
                         GridLayout {
-                            spacing: 5px;
+                            spacing: 4px;
                             for cell in root.core-cells : CoreCellView {
                                 row: cell.row;
                                 col: cell.col;
@@ -232,8 +232,8 @@ export component OverviewPage inherits Rectangle {
 
                     VerticalLayout {
                         alignment: start;
-                        padding: 14px;
-                        spacing: 6px;
+                        padding: 12px;
+                        spacing: 4px;
 
                         HorizontalLayout {
                             cross-axis-alignment: center;
@@ -268,17 +268,19 @@ export component OverviewPage inherits Rectangle {
                             }
                         }
 
+                        TopTableHeader { }
+
                         if root.top-tab == 0 : VerticalLayout {
-                            spacing: 2px;
-                            for process in root.top-cpu : TopProcessRow { data: process; }
+                            spacing: 0px;
+                            for process[i] in root.top-cpu : TopProcessRow { rank: i + 1; data: process; }
                         }
                         if root.top-tab == 1 : VerticalLayout {
-                            spacing: 2px;
-                            for process in root.top-memory : TopProcessRow { data: process; }
+                            spacing: 0px;
+                            for process[i] in root.top-memory : TopProcessRow { rank: i + 1; data: process; }
                         }
                         if root.top-tab == 2 : VerticalLayout {
-                            spacing: 2px;
-                            for process in root.top-disk : TopProcessRow { data: process; }
+                            spacing: 0px;
+                            for process[i] in root.top-disk : TopProcessRow { rank: i + 1; data: process; }
                         }
                     }
                 }
@@ -293,8 +295,8 @@ export component OverviewPage inherits Rectangle {
 
                     VerticalLayout {
                         alignment: start;
-                        padding: 14px;
-                        spacing: 6px;
+                        padding: 12px;
+                        spacing: 4px;
 
                         HorizontalLayout {
                             cross-axis-alignment: center;
@@ -312,6 +314,17 @@ export component OverviewPage inherits Rectangle {
                             }
                         }
 
+                        HorizontalLayout {
+                            height: 18px;
+                            spacing: 6px;
+                            cross-axis-alignment: center;
+                            Text { text: "卷"; color: Theme.faint; font-size: 8px; font-weight: 700; width: 64px; vertical-alignment: center; }
+                            Text { text: "文件系统 / 类型"; color: Theme.faint; font-size: 8px; font-weight: 700; horizontal-stretch: 1; vertical-alignment: center; }
+                            Text { text: "容量"; color: Theme.faint; font-size: 8px; font-weight: 700; width: 72px; horizontal-alignment: right; vertical-alignment: center; }
+                            Text { text: "可用"; color: Theme.faint; font-size: 8px; font-weight: 700; width: 72px; horizontal-alignment: right; vertical-alignment: center; }
+                            Text { text: "已用"; color: Theme.faint; font-size: 8px; font-weight: 700; width: 40px; horizontal-alignment: right; vertical-alignment: center; }
+                        }
+
                         for disk in root.overview-disks : DiskMiniRow { data: disk; }
                         if root.overview-disks.length == 0 : Text {
                             text: "正在读取磁盘信息…";
@@ -326,8 +339,8 @@ export component OverviewPage inherits Rectangle {
 
                     VerticalLayout {
                         alignment: start;
-                        padding: 14px;
-                        spacing: 6px;
+                        padding: 12px;
+                        spacing: 4px;
 
                         HorizontalLayout {
                             cross-axis-alignment: center;
@@ -344,6 +357,16 @@ export component OverviewPage inherits Rectangle {
                                 font-size: 10px;
                                 font-weight: 600;
                             }
+                        }
+
+                        HorizontalLayout {
+                            height: 18px;
+                            spacing: 8px;
+                            cross-axis-alignment: center;
+                            Text { text: "接口 / 累计"; color: Theme.faint; font-size: 8px; font-weight: 700; horizontal-stretch: 2; min-width: 74px; vertical-alignment: center; }
+                            Text { text: "地址"; color: Theme.faint; font-size: 8px; font-weight: 700; horizontal-stretch: 2; vertical-alignment: center; }
+                            Text { text: "下载"; color: Theme.faint; font-size: 8px; font-weight: 700; width: 76px; horizontal-alignment: right; vertical-alignment: center; }
+                            Text { text: "上传"; color: Theme.faint; font-size: 8px; font-weight: 700; width: 76px; horizontal-alignment: right; vertical-alignment: center; }
                         }
 
                         for net in root.overview-nets : NetMiniRow { data: net; }

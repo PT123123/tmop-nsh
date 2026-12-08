@@ -153,7 +153,11 @@ impl MetricState {
         if crossing {
             2
         } else if self.def.high_is_bad {
-            if self.current >= self.def.threshold * 0.8 { 1 } else { 0 }
+            if self.current >= self.def.threshold * 0.8 {
+                1
+            } else {
+                0
+            }
         } else if self.current <= self.def.threshold * 1.25 {
             1
         } else {
@@ -165,7 +169,12 @@ impl MetricState {
         if self.ring.is_empty() {
             return 0.0;
         }
-        let mut values: Vec<f64> = self.ring.iter().copied().filter(|v| v.is_finite()).collect();
+        let mut values: Vec<f64> = self
+            .ring
+            .iter()
+            .copied()
+            .filter(|v| v.is_finite())
+            .collect();
         if values.is_empty() {
             return 0.0;
         }
@@ -318,7 +327,10 @@ impl Diagnostics {
         );
         let id = self.next_mark_id;
         self.next_mark_id += 1;
-        let mark = MarkView { label: format!("#{id}  {label}"), summary };
+        let mark = MarkView {
+            label: format!("#{id}  {label}"),
+            summary,
+        };
         self.marks.push(mark.clone());
         if self.marks.len() > MARK_LIMIT {
             self.marks.remove(0);
@@ -342,7 +354,11 @@ impl Diagnostics {
                     hint: m.def.hint.to_string(),
                     samples: {
                         let start = m.ring.len().saturating_sub(48);
-                        m.ring.iter().skip(start).map(|value| *value as f32).collect()
+                        m.ring
+                            .iter()
+                            .skip(start)
+                            .map(|value| *value as f32)
+                            .collect()
                     },
                     chart_max: match m.def.unit {
                         Unit::Percent => 100.0,
@@ -364,7 +380,11 @@ impl Diagnostics {
             "采样间隔 {} ms · 样本 {} · 状态 {}\n\n",
             self.interval_ms,
             self.sample_count,
-            if self.paused { "已暂停" } else { "采样中" }
+            if self.paused {
+                "已暂停"
+            } else {
+                "采样中"
+            }
         ));
         out.push_str(&format!(
             "{:<16}{:>12}{:>12}{:>12}{:>12}{:>8}\n",
