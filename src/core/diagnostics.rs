@@ -191,6 +191,8 @@ pub struct MetricView {
     pub crossings: u32,
     pub level: u8,
     pub hint: String,
+    pub samples: Vec<f32>,
+    pub chart_max: f64,
 }
 
 #[derive(Clone, Default)]
@@ -338,6 +340,14 @@ impl Diagnostics {
                     crossings: m.crossings.min(u32::MAX as u64) as u32,
                     level: m.level(),
                     hint: m.def.hint.to_string(),
+                    samples: {
+                        let start = m.ring.len().saturating_sub(48);
+                        m.ring.iter().skip(start).map(|value| *value as f32).collect()
+                    },
+                    chart_max: match m.def.unit {
+                        Unit::Percent => 100.0,
+                        _ => (m.def.threshold * 1.4).max(1.0),
+                    },
                 })
                 .collect(),
             marks: self.marks.clone(),

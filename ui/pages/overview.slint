@@ -1,6 +1,9 @@
 import { Theme } from "../theme.slint";
-import { TopProcess } from "../models.slint";
-import { Card, StatCard, HealthRing, Pill, InfoRow, Bar } from "../widgets.slint";
+import { TopProcess, CoreCell, DiskMini, NetMini } from "../models.slint";
+import {
+    Card, StatCard, HealthRing, Pill, Segmented,
+    CoreCellView, DiskMiniRow, NetMiniRow, TopProcessRow,
+} from "../widgets.slint";
 
 export component OverviewPage inherits Rectangle {
     in property <float> cpu-pct;
@@ -14,6 +17,8 @@ export component OverviewPage inherits Rectangle {
     in property <string> disk-detail;
     in property <string> net-detail;
     in property <[float]> cores;
+    in property <[CoreCell]> core-cells;
+    in property <string> core-subtitle;
     in property <string> cpu-line;
     in property <string> cpu-area;
     in property <string> mem-line;
@@ -27,24 +32,27 @@ export component OverviewPage inherits Rectangle {
     in property <string> health-title;
     in property <string> health-detail;
     in property <string> ring-arc;
-    in property <[TopProcess]> top-processes;
+    in property <[TopProcess]> top-cpu;
+    in property <[TopProcess]> top-memory;
+    in property <[TopProcess]> top-disk;
+    in property <[DiskMini]> overview-disks;
+    in property <[NetMini]> overview-nets;
     in property <string> sys-os;
-    in property <string> sys-cpu;
     in property <string> sys-uptime;
-    in property <string> sys-boot;
     in property <string> sys-procs;
-    in property <string> sys-user;
+    in property <string> sys-frequency;
     callback open-processes();
+    in-out property <int> top-tab: 0;
 
     background: transparent;
 
     VerticalLayout {
-        padding: 18px;
-        spacing: 12px;
+        padding: 16px;
+        spacing: 10px;
 
-        // Hero: overall verdict and four live pills.
+        // Hero
         Rectangle {
-            height: 128px;
+            height: 126px;
             border-radius: 18px;
             border-width: 1px;
             border-color: #22324A;
@@ -52,8 +60,9 @@ export component OverviewPage inherits Rectangle {
             background: @linear-gradient(112deg, #17243A 0%, #101A28 52%, #0F1621 100%);
 
             HorizontalLayout {
-                padding: 20px;
-                spacing: 20px;
+                padding: 18px;
+                spacing: 18px;
+                cross-axis-alignment: center;
 
                 HealthRing {
                     score: root.health-score;
@@ -63,12 +72,12 @@ export component OverviewPage inherits Rectangle {
 
                 VerticalLayout {
                     vertical-stretch: 1;
-                    spacing: 7px;
+                    spacing: 6px;
 
                     Text {
                         text: root.health-title;
                         color: Theme.text;
-                        font-size: 25px;
+                        font-size: 24px;
                         font-weight: 700;
                         overflow: elide;
                         wrap: no-wrap;
@@ -77,7 +86,7 @@ export component OverviewPage inherits Rectangle {
                     Text {
                         text: root.health-detail;
                         color: Theme.muted;
-                        font-size: 12px;
+                        font-size: 11px;
                         wrap: word-wrap;
                         vertical-stretch: 1;
                     }
@@ -90,17 +99,47 @@ export component OverviewPage inherits Rectangle {
                         Pill { label: "网络"; value: root.net-text; accent: Theme.cyan; }
                     }
                 }
+
+                Rectangle { width: 1px; height: 100%; background: Theme.stroke; }
+
+                VerticalLayout {
+                    width: 148px;
+                    spacing: 5px;
+                    Text {
+                        text: "系统画像";
+                        color: Theme.faint;
+                        font-size: 8px;
+                        font-weight: 700;
+                        letter-spacing: 1px;
+                    }
+                    VerticalLayout {
+                        spacing: 0px;
+                        Text { text: "运行时间"; color: Theme.faint; font-size: 8px; }
+                        Text { text: root.sys-uptime; color: Theme.text; font-size: 11px; font-weight: 600; overflow: elide; wrap: no-wrap; }
+                    }
+                    VerticalLayout {
+                        spacing: 0px;
+                        Text { text: "进程 / 核心"; color: Theme.faint; font-size: 8px; }
+                        Text { text: root.sys-procs + " 个 · " + root.sys-frequency; color: Theme.text; font-size: 10px; font-weight: 600; overflow: elide; wrap: no-wrap; }
+                    }
+                    VerticalLayout {
+                        spacing: 0px;
+                        Text { text: "系统"; color: Theme.faint; font-size: 8px; }
+                        Text { text: root.sys-os; color: Theme.muted; font-size: 9px; overflow: elide; wrap: no-wrap; }
+                    }
+                }
             }
         }
 
-        // Four live cards.
+        // Four live cards
         HorizontalLayout {
-            height: 138px;
-            spacing: 12px;
+            height: 140px;
+            spacing: 10px;
 
             StatCard {
                 horizontal-stretch: 1;
                 title: "CPU";
+                icon: @image-url("../icons/cpu.svg");
                 value: root.cpu-text;
                 detail: root.cpu-detail;
                 line: root.cpu-line;
@@ -112,6 +151,7 @@ export component OverviewPage inherits Rectangle {
             StatCard {
                 horizontal-stretch: 1;
                 title: "内存";
+                icon: @image-url("../icons/memory.svg");
                 value: root.mem-text;
                 detail: root.mem-detail;
                 line: root.mem-line;
@@ -121,6 +161,7 @@ export component OverviewPage inherits Rectangle {
             StatCard {
                 horizontal-stretch: 1;
                 title: "磁盘";
+                icon: @image-url("../icons/disk.svg");
                 value: root.disk-text;
                 detail: root.disk-detail;
                 line: root.disk-line;
@@ -130,6 +171,7 @@ export component OverviewPage inherits Rectangle {
             StatCard {
                 horizontal-stretch: 1;
                 title: "网络";
+                icon: @image-url("../icons/network.svg");
                 value: root.net-text;
                 detail: root.net-detail;
                 line: root.net-line;
@@ -138,129 +180,179 @@ export component OverviewPage inherits Rectangle {
             }
         }
 
-        // Bottom: top processes and system snapshot.
+        // Bottom section
         HorizontalLayout {
             vertical-stretch: 1;
-            spacing: 12px;
+            spacing: 10px;
 
-            Card {
+            VerticalLayout {
                 horizontal-stretch: 3;
+                spacing: 10px;
 
-                VerticalLayout {
-                    padding: 16px;
-                    spacing: 8px;
+                Card {
+                    height: 150px;
 
-                    HorizontalLayout {
-                        Text {
-                            text: "占用最高的进程";
-                            color: Theme.text;
-                            font-size: 13px;
-                            font-weight: 600;
-                            vertical-alignment: center;
-                            horizontal-stretch: 1;
-                        }
-                        Rectangle {
-                            width: 82px;
-                            height: 22px;
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 7px;
+
+                        HorizontalLayout {
+                            cross-axis-alignment: center;
                             Text {
-                                width: 100%;
-                                height: 100%;
-                                text: "查看全部 →";
-                                color: Theme.blue;
-                                font-size: 11px;
-                                horizontal-alignment: right;
-                                vertical-alignment: center;
+                                text: "处理器核心";
+                                color: Theme.text;
+                                font-size: 12px;
+                                font-weight: 600;
+                                horizontal-stretch: 1;
                             }
-                            TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { root.open-processes(); }
+                            Text {
+                                text: root.core-subtitle;
+                                color: Theme.faint;
+                                font-size: 9px;
+                            }
+                        }
+
+                        GridLayout {
+                            spacing: 5px;
+                            for cell in root.core-cells : CoreCellView {
+                                row: cell.row;
+                                col: cell.col;
+                                index: cell.index;
+                                usage: cell.usage;
+                                usage-text: cell.usage-text;
+                                active: cell.active;
+                                horizontal-stretch: 1;
                             }
                         }
                     }
+                }
 
-                    if root.top-processes.length == 0 : Text {
-                        text: "正在采集进程数据…";
-                        color: Theme.faint;
-                        font-size: 12px;
-                    }
+                Card {
+                    vertical-stretch: 1;
 
-                    for process in root.top-processes : Rectangle {
-                        height: 34px;
-                        VerticalLayout {
-                            spacing: 3px;
-                            HorizontalLayout {
-                                spacing: 8px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 14px;
+                        spacing: 6px;
+
+                        HorizontalLayout {
+                            cross-axis-alignment: center;
+                            Text {
+                                text: "占用最高";
+                                color: Theme.text;
+                                font-size: 12px;
+                                font-weight: 600;
+                                horizontal-stretch: 1;
+                            }
+                            Segmented {
+                                width: 172px;
+                                options: ["CPU", "内存", "磁盘"];
+                                current <=> root.top-tab;
+                            }
+                            Rectangle {
+                                width: 72px;
+                                height: 24px;
                                 Text {
-                                    text: process.name;
-                                    color: Theme.text;
-                                    font-size: 12px;
-                                    font-weight: 500;
-                                    horizontal-stretch: 2;
-                                    overflow: elide;
-                                    wrap: no-wrap;
-                                    vertical-alignment: center;
-                                }
-                                Text {
-                                    text: process.detail;
-                                    color: Theme.faint;
-                                    font-size: 10px;
-                                    horizontal-stretch: 1;
-                                    overflow: elide;
-                                    wrap: no-wrap;
-                                    vertical-alignment: center;
-                                }
-                                Text {
-                                    text: process.cpu-text;
+                                    width: 100%;
+                                    height: 100%;
+                                    text: "查看全部 →";
                                     color: Theme.blue;
-                                    font-size: 11px;
-                                    width: 58px;
+                                    font-size: 10px;
                                     horizontal-alignment: right;
                                     vertical-alignment: center;
                                 }
-                                Text {
-                                    text: process.memory-text;
-                                    color: Theme.muted;
-                                    font-size: 11px;
-                                    width: 76px;
-                                    horizontal-alignment: right;
-                                    vertical-alignment: center;
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.open-processes(); }
                                 }
                             }
-                            Bar {
-                                value: process.cpu;
-                                accent: Theme.blue;
-                                height: 3px;
-                            }
+                        }
+
+                        if root.top-tab == 0 : VerticalLayout {
+                            spacing: 2px;
+                            for process in root.top-cpu : TopProcessRow { data: process; }
+                        }
+                        if root.top-tab == 1 : VerticalLayout {
+                            spacing: 2px;
+                            for process in root.top-memory : TopProcessRow { data: process; }
+                        }
+                        if root.top-tab == 2 : VerticalLayout {
+                            spacing: 2px;
+                            for process in root.top-disk : TopProcessRow { data: process; }
                         }
                     }
                 }
             }
 
-            Card {
+            VerticalLayout {
                 horizontal-stretch: 2;
+                spacing: 10px;
 
-                VerticalLayout {
-                    padding: 16px;
-                    spacing: 4px;
+                Card {
+                    height: 190px;
 
-                    Text {
-                        text: "系统概要";
-                        color: Theme.text;
-                        font-size: 13px;
-                        font-weight: 600;
-                        vertical-alignment: center;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 14px;
+                        spacing: 6px;
+
+                        HorizontalLayout {
+                            cross-axis-alignment: center;
+                            Text {
+                                text: "存储空间";
+                                color: Theme.text;
+                                font-size: 12px;
+                                font-weight: 600;
+                                horizontal-stretch: 1;
+                            }
+                            Text {
+                                text: root.overview-disks.length + " 个卷";
+                                color: Theme.faint;
+                                font-size: 9px;
+                            }
+                        }
+
+                        for disk in root.overview-disks : DiskMiniRow { data: disk; }
+                        if root.overview-disks.length == 0 : Text {
+                            text: "正在读取磁盘信息…";
+                            color: Theme.faint;
+                            font-size: 10px;
+                        }
                     }
+                }
 
-                    Rectangle { height: 4px; background: transparent; }
+                Card {
+                    vertical-stretch: 1;
 
-                    InfoRow { label: "操作系统"; value: root.sys-os; }
-                    InfoRow { label: "处理器"; value: root.sys-cpu; }
-                    InfoRow { label: "当前用户"; value: root.sys-user; }
-                    InfoRow { label: "运行时间"; value: root.sys-uptime; }
-                    InfoRow { label: "启动时间"; value: root.sys-boot; }
-                    InfoRow { label: "进程数量"; value: root.sys-procs; }
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 14px;
+                        spacing: 6px;
 
-                    Rectangle { vertical-stretch: 1; background: transparent; }
+                        HorizontalLayout {
+                            cross-axis-alignment: center;
+                            Text {
+                                text: "网络接口";
+                                color: Theme.text;
+                                font-size: 12px;
+                                font-weight: 600;
+                                horizontal-stretch: 1;
+                            }
+                            Text {
+                                text: root.net-text;
+                                color: Theme.cyan;
+                                font-size: 10px;
+                                font-weight: 600;
+                            }
+                        }
+
+                        for net in root.overview-nets : NetMiniRow { data: net; }
+                        if root.overview-nets.length == 0 : Text {
+                            text: "正在读取网络接口…";
+                            color: Theme.faint;
+                            font-size: 10px;
+                        }
+                    }
                 }
             }
         }

@@ -3,6 +3,9 @@
 export struct ProcessRow {
     pid: int,
     name: string,
+    initial: string,
+    tone: int,
+    user: string,
     status: string,
     state-level: int,
     cpu-text: string,
@@ -13,21 +16,49 @@ export struct ProcessRow {
 }
 
 export struct TopProcess {
+    initial: string,
+    tone: int,
     name: string,
     detail: string,
     cpu-text: string,
     memory-text: string,
-    cpu: float,
+    disk-text: string,
+    bar: float,
+}
+
+export struct CoreCell {
+    index: int,
+    usage: float,
+    usage-text: string,
+    row: int,
+    col: int,
+    active: bool,
+}
+
+export struct DiskMini {
+    name: string,
+    detail: string,
+    used-text: string,
+    used-pct: float,
+}
+
+export struct NetMini {
+    name: string,
+    down: string,
+    up: string,
+    total: string,
 }
 
 export struct DiagRow {
     name: string,
+    hint: string,
     current: string,
     max: string,
     p99: string,
     threshold: string,
     crossings: int,
     level: int,
+    spark: string,
 }
 
 export struct DiagMarkRow {
@@ -43,6 +74,7 @@ export struct DiskRow {
     free: string,
     kind: string,
     rate: string,
+    ring: string,
     used-pct: float,
 }
 

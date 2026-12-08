@@ -11,6 +11,9 @@ export component DiagnosticsPage inherits Rectangle {
     in property <string> verdict;
     in property <string> verdict-detail;
     in property <color> verdict-color;
+    in property <int> ok-count;
+    in property <int> warn-count;
+    in property <int> hot-count;
     in property <string> live-cpu;
     in property <string> live-memory;
     in property <string> live-disk;
@@ -24,26 +27,27 @@ export component DiagnosticsPage inherits Rectangle {
     background: transparent;
 
     VerticalLayout {
-        padding: 18px;
-        spacing: 12px;
+        padding: 16px;
+        spacing: 10px;
 
         HorizontalLayout {
-            spacing: 10px;
+            spacing: 8px;
+            cross-axis-alignment: center;
 
             VerticalLayout {
                 horizontal-stretch: 1;
-                spacing: 2px;
+                spacing: 1px;
                 Text {
                     text: "性能诊断";
                     color: Theme.text;
-                    font-size: 22px;
+                    font-size: 21px;
                     font-weight: 700;
                     vertical-alignment: center;
                 }
                 Text {
                     text: root.sample-info;
                     color: Theme.faint;
-                    font-size: 11px;
+                    font-size: 10px;
                     vertical-alignment: center;
                 }
             }
@@ -75,8 +79,9 @@ export component DiagnosticsPage inherits Rectangle {
             background: @linear-gradient(115deg, #121D2C 0%, #0F1621 60%, #101722 100%);
 
             HorizontalLayout {
-                padding: 18px;
-                spacing: 18px;
+                padding: 16px;
+                spacing: 16px;
+                cross-axis-alignment: center;
 
                 VerticalLayout {
                     horizontal-stretch: 1;
@@ -85,7 +90,7 @@ export component DiagnosticsPage inherits Rectangle {
                     Text {
                         text: root.verdict;
                         color: root.verdict-color;
-                        font-size: 20px;
+                        font-size: 19px;
                         font-weight: 700;
                         vertical-alignment: center;
                         overflow: elide;
@@ -95,36 +100,71 @@ export component DiagnosticsPage inherits Rectangle {
                     Text {
                         text: root.verdict-detail;
                         color: Theme.muted;
-                        font-size: 11px;
+                        font-size: 10px;
                         wrap: word-wrap;
                         vertical-stretch: 1;
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 6px;
+                        Rectangle {
+                            height: 20px;
+                            border-radius: 6px;
+                            background: Theme.green.with-alpha(0.1);
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                Text { text: "正常 " + root.ok-count; color: Theme.green; font-size: 9px; font-weight: 600; vertical-alignment: center; }
+                            }
+                        }
+                        Rectangle {
+                            height: 20px;
+                            border-radius: 6px;
+                            background: Theme.orange.with-alpha(0.1);
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                Text { text: "接近 " + root.warn-count; color: Theme.orange; font-size: 9px; font-weight: 600; vertical-alignment: center; }
+                            }
+                        }
+                        Rectangle {
+                            height: 20px;
+                            border-radius: 6px;
+                            background: Theme.red.with-alpha(0.1);
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                Text { text: "超阈 " + root.hot-count; color: Theme.red; font-size: 9px; font-weight: 600; vertical-alignment: center; }
+                            }
+                        }
                     }
                 }
 
                 Rectangle { width: 1px; height: 100%; background: Theme.stroke; }
 
                 HorizontalLayout {
-                    spacing: 22px;
+                    spacing: 20px;
 
                     VerticalLayout {
-                        spacing: 3px;
-                        Text { text: "CPU"; color: Theme.faint; font-size: 10px; font-weight: 600; }
-                        Text { text: root.live-cpu; color: Theme.blue; font-size: 18px; font-weight: 700; }
+                        spacing: 2px;
+                        Text { text: "CPU"; color: Theme.faint; font-size: 9px; font-weight: 700; letter-spacing: 0.5px; }
+                        Text { text: root.live-cpu; color: Theme.blue; font-size: 17px; font-weight: 700; }
                     }
                     VerticalLayout {
-                        spacing: 3px;
-                        Text { text: "内存"; color: Theme.faint; font-size: 10px; font-weight: 600; }
-                        Text { text: root.live-memory; color: Theme.purple; font-size: 18px; font-weight: 700; }
+                        spacing: 2px;
+                        Text { text: "内存"; color: Theme.faint; font-size: 9px; font-weight: 700; letter-spacing: 0.5px; }
+                        Text { text: root.live-memory; color: Theme.purple; font-size: 17px; font-weight: 700; }
                     }
                     VerticalLayout {
-                        spacing: 3px;
-                        Text { text: "磁盘"; color: Theme.faint; font-size: 10px; font-weight: 600; }
-                        Text { text: root.live-disk; color: Theme.orange; font-size: 18px; font-weight: 700; }
+                        spacing: 2px;
+                        Text { text: "磁盘"; color: Theme.faint; font-size: 9px; font-weight: 700; letter-spacing: 0.5px; }
+                        Text { text: root.live-disk; color: Theme.orange; font-size: 17px; font-weight: 700; }
                     }
                     VerticalLayout {
-                        spacing: 3px;
-                        Text { text: "网络"; color: Theme.faint; font-size: 10px; font-weight: 600; }
-                        Text { text: root.live-net; color: Theme.cyan; font-size: 18px; font-weight: 700; }
+                        spacing: 2px;
+                        Text { text: "网络"; color: Theme.faint; font-size: 9px; font-weight: 700; letter-spacing: 0.5px; }
+                        Text { text: root.live-net; color: Theme.cyan; font-size: 17px; font-weight: 700; }
                     }
                 }
             }
@@ -132,52 +172,53 @@ export component DiagnosticsPage inherits Rectangle {
 
         HorizontalLayout {
             vertical-stretch: 1;
-            spacing: 12px;
+            spacing: 10px;
 
             DiagTableCard {
                 horizontal-stretch: 1;
                 vertical-stretch: 1;
                 title: "内存与处理器";
-                subtitle: "100–250 ms 采样";
+                subtitle: "250 ms 采样";
                 rows: root.rows-memory;
             }
             DiagTableCard {
                 horizontal-stretch: 1;
                 vertical-stretch: 1;
                 title: "磁盘与网络";
-                subtitle: "峰值与 P99";
+                subtitle: "峰值 / P99";
                 rows: root.rows-io;
             }
         }
 
         Card {
-            height: 98px;
+            height: 100px;
 
             VerticalLayout {
-                padding: 14px;
-                spacing: 8px;
+                padding: 12px;
+                spacing: 6px;
 
                 HorizontalLayout {
+                    cross-axis-alignment: center;
                     Text {
-                        text: "标记";
+                        text: "现场标记";
                         color: Theme.text;
-                        font-size: 13px;
+                        font-size: 12px;
                         font-weight: 600;
                         vertical-alignment: center;
                         horizontal-stretch: 1;
                     }
                     Text {
-                        text: "记录卡顿发生前后的关键数值";
+                        text: "遇到卡顿时打标记，再复制报告保存现场";
                         color: Theme.faint;
-                        font-size: 10px;
+                        font-size: 9px;
                         vertical-alignment: center;
                     }
                 }
 
                 if root.marks.length == 0 : Text {
-                    text: "还没有标记。遇到卡顿时点击“标记”，再复制报告保存现场。";
+                    text: "还没有标记。采样会记录当前值、最大值、P99 与超阈次数。";
                     color: Theme.faint;
-                    font-size: 11px;
+                    font-size: 10px;
                     vertical-alignment: center;
                     vertical-stretch: 1;
                 }

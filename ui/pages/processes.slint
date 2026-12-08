@@ -1,10 +1,13 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
 import { ProcessRow } from "../models.slint";
-import { Card, AppButton, MiniStat, SearchBox, SortHeader, ProcessRowItem } from "../widgets.slint";
+import {
+    Card, AppButton, MiniStat, SearchBox, Segmented, SortHeader, ProcessRowItem, Sparkline,
+} from "../widgets.slint";
 
 export component ProcessesPage inherits Rectangle {
     in-out property <string> search-text;
+    in-out property <int> filter: 0;
     in property <[ProcessRow]> processes;
     in property <int> total;
     in property <int> app-count;
@@ -15,6 +18,9 @@ export component ProcessesPage inherits Rectangle {
     in property <string> selected-exe;
     in property <string> selected-cmd;
     in property <string> selected-user;
+    in property <string> selected-stats;
+    in property <string> selected-cpu-line;
+    in property <string> selected-cpu-area;
     in property <string> cpu-text;
     in property <string> mem-text;
     in property <string> disk-text;
@@ -30,34 +36,38 @@ export component ProcessesPage inherits Rectangle {
     in property <bool> diag-paused;
 
     callback search-changed(string);
+    callback set-filter(int);
     callback sort-by(string);
     callback refresh();
     callback select-process(int);
     callback ask-kill(int);
+    callback copy-path();
+    callback open-location();
 
     background: transparent;
 
     VerticalLayout {
-        padding: 18px;
-        spacing: 12px;
+        padding: 16px;
+        spacing: 10px;
 
         HorizontalLayout {
             spacing: 10px;
+            cross-axis-alignment: center;
 
             VerticalLayout {
                 horizontal-stretch: 1;
-                spacing: 2px;
+                spacing: 1px;
                 Text {
                     text: "进程";
                     color: Theme.text;
-                    font-size: 22px;
+                    font-size: 21px;
                     font-weight: 700;
                     vertical-alignment: center;
                 }
                 Text {
-                    text: root.total + " 个进程 · " + root.app-count + " 个在运行 · 点击列标题排序";
+                    text: root.total + " 个进程 · " + root.app-count + " 个在运行 · 每秒刷新";
                     color: Theme.faint;
-                    font-size: 11px;
+                    font-size: 10px;
                     vertical-alignment: center;
                 }
             }
@@ -75,7 +85,7 @@ export component ProcessesPage inherits Rectangle {
         }
 
         HorizontalLayout {
-            height: 76px;
+            height: 74px;
             spacing: 10px;
             MiniStat { horizontal-stretch: 1; title: "CPU"; value: root.cpu-text; line: root.cpu-line; area: root.cpu-area; accent: Theme.blue; }
             MiniStat { horizontal-stretch: 1; title: "内存"; value: root.mem-text; line: root.mem-line; area: root.mem-area; accent: Theme.purple; }
@@ -87,27 +97,34 @@ export component ProcessesPage inherits Rectangle {
             vertical-stretch: 1;
 
             VerticalLayout {
-                padding: 12px;
-                spacing: 8px;
+                padding: 10px;
+                spacing: 7px;
 
                 HorizontalLayout {
-                    spacing: 10px;
+                    spacing: 8px;
+                    cross-axis-alignment: center;
+                    Segmented {
+                        width: 250px;
+                        options: ["全部", "运行中", "睡眠", "高占用"];
+                        current <=> root.filter;
+                        changed(index) => { root.set-filter(index); }
+                    }
                     SearchBox {
-                        width: 320px;
+                        width: 290px;
                         text <=> root.search-text;
                         edited(value) => { root.search-changed(value); }
                     }
                     Text {
-                        text: "显示 " + root.processes.length + " 个进程";
+                        text: "显示 " + root.processes.length + " 个";
                         color: Theme.faint;
-                        font-size: 11px;
+                        font-size: 10px;
                         vertical-alignment: center;
                     }
                     Rectangle { horizontal-stretch: 1; background: transparent; }
                     Text {
-                        text: root.diag-paused ? "采样已暂停" : "实时更新 · 每秒";
+                        text: root.diag-paused ? "采样已暂停" : "实时更新";
                         color: root.diag-paused ? Theme.orange : Theme.green;
-                        font-size: 10px;
+                        font-size: 9px;
                         vertical-alignment: center;
                     }
                 }
@@ -115,13 +132,15 @@ export component ProcessesPage inherits Rectangle {
                 Rectangle {
                     height: 30px;
                     border-radius: 7px;
-                    background: #0D1420;
+                    background: #0C131E;
 
                     HorizontalLayout {
-                        padding-left: 12px;
+                        padding-left: 10px;
                         padding-right: 12px;
                         spacing: 8px;
+                        cross-axis-alignment: center;
 
+                        Rectangle { width: 26px; height: 1px; background: transparent; }
                         SortHeader {
                             label: "名称";
                             column: "name";
@@ -136,15 +155,23 @@ export component ProcessesPage inherits Rectangle {
                             column: "pid";
                             active: root.sort-col;
                             asc: root.sort-asc;
-                            width: 60px;
+                            width: 54px;
                             sort(column) => { root.sort-by(column); }
+                        }
+                        Text {
+                            text: "用户";
+                            color: Theme.muted;
+                            font-size: 9px;
+                            font-weight: 700;
+                            width: 92px;
+                            vertical-alignment: center;
                         }
                         Text {
                             text: "状态";
                             color: Theme.muted;
-                            font-size: 10px;
-                            font-weight: 600;
-                            width: 66px;
+                            font-size: 9px;
+                            font-weight: 700;
+                            width: 62px;
                             vertical-alignment: center;
                         }
                         SortHeader {
@@ -152,7 +179,7 @@ export component ProcessesPage inherits Rectangle {
                             column: "cpu";
                             active: root.sort-col;
                             asc: root.sort-asc;
-                            width: 72px;
+                            width: 76px;
                             sort(column) => { root.sort-by(column); }
                         }
                         SortHeader {
@@ -160,7 +187,7 @@ export component ProcessesPage inherits Rectangle {
                             column: "memory";
                             active: root.sort-col;
                             asc: root.sort-asc;
-                            width: 84px;
+                            width: 80px;
                             sort(column) => { root.sort-by(column); }
                         }
                         SortHeader {
@@ -168,16 +195,8 @@ export component ProcessesPage inherits Rectangle {
                             column: "disk";
                             active: root.sort-col;
                             asc: root.sort-asc;
-                            width: 92px;
+                            width: 86px;
                             sort(column) => { root.sort-by(column); }
-                        }
-                        Text {
-                            text: "说明";
-                            color: Theme.muted;
-                            font-size: 10px;
-                            font-weight: 600;
-                            horizontal-stretch: 2;
-                            vertical-alignment: center;
                         }
                     }
                 }
@@ -202,7 +221,7 @@ export component ProcessesPage inherits Rectangle {
                         height: 100%;
                         text: root.search-text == "" ? "正在采集进程…" : "没有匹配的进程";
                         color: Theme.faint;
-                        font-size: 12px;
+                        font-size: 11px;
                         horizontal-alignment: center;
                         vertical-alignment: center;
                     }
@@ -211,51 +230,92 @@ export component ProcessesPage inherits Rectangle {
         }
 
         Card {
-            height: 66px;
+            height: 104px;
 
             if root.selected-pid > 0 : HorizontalLayout {
-                padding-left: 16px;
-                padding-right: 16px;
-                padding-top: 10px;
-                padding-bottom: 10px;
-                spacing: 18px;
+                padding: 14px;
+                spacing: 16px;
+                cross-axis-alignment: center;
 
                 VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 2px;
+                    horizontal-stretch: 3;
+                    spacing: 3px;
                     Text {
                         text: root.selected-name + "  ·  PID " + root.selected-pid;
                         color: Theme.text;
-                        font-size: 12px;
+                        font-size: 13px;
                         font-weight: 600;
                         overflow: elide;
                         wrap: no-wrap;
                     }
                     Text {
                         text: root.selected-exe;
+                        color: Theme.muted;
+                        font-size: 9px;
+                        overflow: elide;
+                        wrap: no-wrap;
+                    }
+                    Text {
+                        text: root.selected-cmd;
                         color: Theme.faint;
-                        font-size: 10px;
+                        font-size: 9px;
                         overflow: elide;
                         wrap: no-wrap;
                     }
                 }
 
                 VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 2px;
+                    horizontal-stretch: 2;
+                    spacing: 3px;
                     Text {
-                        text: root.selected-cmd;
+                        text: "进程信息";
+                        color: Theme.faint;
+                        font-size: 8px;
+                        font-weight: 700;
+                        letter-spacing: 0.5px;
+                    }
+                    Text {
+                        text: root.selected-stats;
                         color: Theme.muted;
                         font-size: 10px;
-                        overflow: elide;
-                        wrap: no-wrap;
+                        wrap: word-wrap;
                     }
                     Text {
                         text: root.selected-user;
                         color: Theme.faint;
-                        font-size: 10px;
+                        font-size: 9px;
                         overflow: elide;
                         wrap: no-wrap;
+                    }
+                }
+
+                VerticalLayout {
+                    width: 176px;
+                    spacing: 3px;
+                    Text {
+                        text: "CPU 趋势";
+                        color: Theme.faint;
+                        font-size: 8px;
+                        font-weight: 700;
+                    }
+                    Sparkline {
+                        line: root.selected-cpu-line;
+                        area: root.selected-cpu-area;
+                        accent: Theme.blue;
+                        height: 40px;
+                    }
+                }
+
+                VerticalLayout {
+                    width: 92px;
+                    spacing: 6px;
+                    AppButton {
+                        text: "复制路径";
+                        clicked => { root.copy-path(); }
+                    }
+                    AppButton {
+                        text: "打开位置";
+                        clicked => { root.open-location(); }
                     }
                 }
             }
@@ -263,9 +323,9 @@ export component ProcessesPage inherits Rectangle {
             if root.selected-pid <= 0 : Text {
                 width: 100%;
                 height: 100%;
-                text: "选择一个进程查看详细信息";
+                text: "选择一个进程查看路径、命令行与 CPU 趋势";
                 color: Theme.faint;
-                font-size: 11px;
+                font-size: 10px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
             }

@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { ProcessRow, DiagRow, DiagMarkRow } from "models.slint";
+import { ProcessRow, DiagRow, DiagMarkRow, DiskMini, NetMini, TopProcess } from "models.slint";
 
 export component Card inherits Rectangle {
     background: Theme.panel;
@@ -17,25 +17,26 @@ export component AppButton inherits Rectangle {
     in property <bool> usable: true;
     callback clicked();
 
-    height: 32px;
-    min-width: 76px;
-    border-radius: 9px;
+    height: 30px;
+    min-width: 72px;
+    border-radius: 8px;
     border-width: 1px;
-    background: !root.usable ? #141B27 : (root.danger ? Theme.red.with-alpha(0.16) : (root.primary ? Theme.blue : #18212F));
-    border-color: !root.usable ? #1A2331 : (root.danger ? Theme.red.with-alpha(0.45) : (root.primary ? Theme.blue : Theme.stroke));
+    background: !root.usable ? #141B27 : (root.danger ? Theme.red.with-alpha(0.14) : (root.primary ? Theme.blue : #18212F));
+    border-color: !root.usable ? #1A2331 : (root.danger ? Theme.red.with-alpha(0.4) : (root.primary ? Theme.blue : Theme.stroke));
     opacity: root.usable ? 1 : 0.45;
+    animate background { duration: 120ms; easing: ease-out; }
 
-    Text {
-        text: root.text;
-        color: root.danger ? Theme.red : (root.primary ? #FFFFFF : Theme.text);
-        font-size: 12px;
-        font-weight: 600;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        overflow: elide;
-        x: 12px;
-        width: parent.width - 24px;
-        height: parent.height;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: start;
+        Text {
+            text: root.text;
+            color: root.danger ? Theme.red : (root.primary ? #FFFFFF : Theme.text);
+            font-size: 11px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
     }
 
     ta := TouchArea {
@@ -45,28 +46,65 @@ export component AppButton inherits Rectangle {
     }
 }
 
+export component WindowButton inherits Rectangle {
+    in property <string> glyph;
+    in property <bool> danger: false;
+    callback clicked();
+
+    width: 34px;
+    height: 24px;
+    border-radius: 6px;
+    background: ta.has-hover ? (root.danger ? #E0443A : #1B2432) : transparent;
+    animate background { duration: 100ms; }
+    Text {
+        width: 100%;
+        height: 100%;
+        text: root.glyph;
+        color: ta.has-hover && root.danger ? #FFFFFF : Theme.muted;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
 export component NavItem inherits Rectangle {
     in property <string> text;
+    in property <image> icon;
     in property <bool> active: false;
     callback clicked();
 
-    height: 38px;
-    border-radius: 9px;
-    background: root.active ? Theme.blue.with-alpha(0.13) : (ta.has-hover ? #131B27 : transparent);
+    height: 40px;
+    border-radius: 10px;
+    background: root.active ? Theme.blue.with-alpha(0.13) : (ta.has-hover ? #121A26 : transparent);
+    animate background { duration: 120ms; easing: ease-out; }
 
     Rectangle {
         x: 0;
-        y: 9px;
+        y: 10px;
         width: 3px;
-        height: parent.height - 18px;
+        height: parent.height - 20px;
         border-radius: 2px;
         background: Theme.blue;
         visible: root.active;
     }
 
+    Image {
+        x: 14px;
+        y: (parent.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
+        source: root.icon;
+        colorize: root.active ? Theme.blue : Theme.faint;
+        image-fit: contain;
+    }
+
     Text {
-        x: 16px;
-        width: parent.width - 24px;
+        x: 40px;
+        width: parent.width - 48px;
         height: parent.height;
         text: root.text;
         color: root.active ? Theme.text : Theme.muted;
@@ -86,7 +124,7 @@ export component TopStat inherits Rectangle {
     in property <string> value;
     in property <color> accent: Theme.text;
 
-    width: 94px;
+    width: 96px;
     height: 30px;
 
     HorizontalLayout {
@@ -94,8 +132,9 @@ export component TopStat inherits Rectangle {
         Text {
             text: root.label;
             color: Theme.faint;
-            font-size: 10px;
-            font-weight: 600;
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
             vertical-alignment: center;
         }
         Text {
@@ -112,8 +151,28 @@ export component Sparkline inherits Rectangle {
     in property <string> line;
     in property <string> area;
     in property <color> accent: Theme.blue;
+    in property <bool> show-grid: false;
     clip: true;
     background: transparent;
+
+    if root.show-grid : Rectangle {
+        y: root.height * 0.25;
+        width: 100%;
+        height: 1px;
+        background: #FFFFFF.with-alpha(0.035);
+    }
+    if root.show-grid : Rectangle {
+        y: root.height * 0.5;
+        width: 100%;
+        height: 1px;
+        background: #FFFFFF.with-alpha(0.05);
+    }
+    if root.show-grid : Rectangle {
+        y: root.height * 0.75;
+        width: 100%;
+        height: 1px;
+        background: #FFFFFF.with-alpha(0.035);
+    }
 
     Path {
         x: 0;
@@ -124,7 +183,7 @@ export component Sparkline inherits Rectangle {
         viewbox-height: 320;
         fit: fill;
         commands: root.area;
-        fill: root.accent.with-alpha(0.15);
+        fill: root.accent.with-alpha(0.14);
     }
 
     Path {
@@ -152,7 +211,7 @@ export component Bar inherits Rectangle {
     clip: true;
 
     Rectangle {
-        width: parent.width * (root.value / 100);
+        width: parent.width * (Math.max(0, Math.min(100, root.value)) / 100);
         height: parent.height;
         border-radius: 3px;
         background: root.accent;
@@ -167,9 +226,9 @@ export component CoreBar inherits Rectangle {
     clip: true;
 
     Rectangle {
-        y: root.height * (1 - root.value / 100);
+        y: root.height * (1 - Math.max(0, Math.min(100, root.value)) / 100);
         width: root.width;
-        height: root.height * (root.value / 100);
+        height: root.height * (Math.max(0, Math.min(100, root.value)) / 100);
         border-radius: 2px;
         background: root.value >= 85 ? Theme.red : (root.value >= 60 ? Theme.orange : Theme.blue);
     }
@@ -177,6 +236,7 @@ export component CoreBar inherits Rectangle {
 
 export component StatCard inherits Card {
     in property <string> title;
+    in property <image> icon;
     in property <string> value;
     in property <string> detail;
     in property <string> line;
@@ -186,22 +246,32 @@ export component StatCard inherits Card {
     in property <[float]> cores;
 
     VerticalLayout {
-        padding: 15px;
-        spacing: 5px;
+        padding: 14px;
+        spacing: 4px;
 
         HorizontalLayout {
+            spacing: 6px;
+            cross-axis-alignment: center;
+            Image {
+                width: 13px;
+                height: 13px;
+                source: root.icon;
+                colorize: root.accent;
+                image-fit: contain;
+            }
             Text {
                 text: root.title;
                 color: Theme.muted;
-                font-size: 11px;
-                font-weight: 600;
+                font-size: 10px;
+                font-weight: 700;
+                letter-spacing: 0.5px;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
             }
             Text {
                 text: root.value;
                 color: Theme.text;
-                font-size: 21px;
+                font-size: 20px;
                 font-weight: 700;
                 vertical-alignment: center;
             }
@@ -211,8 +281,9 @@ export component StatCard inherits Card {
             line: root.line;
             area: root.area;
             accent: root.accent;
+            show-grid: true;
             vertical-stretch: 1;
-            min-height: 32px;
+            min-height: 34px;
         }
 
         if root.show-cores && root.cores.length > 0 : HorizontalLayout {
@@ -243,21 +314,23 @@ export component MiniStat inherits Card {
     in property <color> accent: Theme.blue;
 
     VerticalLayout {
-        padding: 12px;
-        spacing: 3px;
+        padding: 11px;
+        spacing: 2px;
         HorizontalLayout {
+            cross-axis-alignment: center;
             Text {
                 text: root.title;
                 color: Theme.muted;
-                font-size: 10px;
-                font-weight: 600;
+                font-size: 9px;
+                font-weight: 700;
+                letter-spacing: 0.5px;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
             }
             Text {
                 text: root.value;
                 color: root.accent;
-                font-size: 15px;
+                font-size: 14px;
                 font-weight: 700;
                 vertical-alignment: center;
             }
@@ -301,15 +374,27 @@ export component HealthRing inherits Rectangle {
         stroke-line-cap: round;
     }
 
-    Text {
+    VerticalLayout {
         width: 100%;
         height: 100%;
-        text: root.score + "%";
-        color: Theme.text;
-        font-size: 20px;
-        font-weight: 700;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+        Text {
+            vertical-stretch: 1;
+            text: root.score + "%";
+            color: Theme.text;
+            font-size: 20px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: bottom;
+        }
+        Text {
+            vertical-stretch: 1;
+            text: "健康度";
+            color: Theme.faint;
+            font-size: 8px;
+            horizontal-alignment: center;
+            vertical-alignment: top;
+            letter-spacing: 0.5px;
+        }
     }
 }
 
@@ -327,6 +412,7 @@ export component Pill inherits Rectangle {
         padding-left: 9px;
         padding-right: 10px;
         spacing: 6px;
+        cross-axis-alignment: center;
         Rectangle {
             width: 6px;
             height: 6px;
@@ -336,7 +422,7 @@ export component Pill inherits Rectangle {
         Text {
             text: root.label + " " + root.value;
             color: Theme.muted;
-            font-size: 11px;
+            font-size: 10px;
             vertical-alignment: center;
         }
     }
@@ -345,21 +431,21 @@ export component Pill inherits Rectangle {
 export component InfoRow inherits Rectangle {
     in property <string> label;
     in property <string> value;
-    height: 25px;
+    height: 24px;
 
     HorizontalLayout {
         spacing: 10px;
         Text {
             text: root.label;
             color: Theme.faint;
-            font-size: 11px;
-            width: 84px;
+            font-size: 10px;
+            width: 78px;
             vertical-alignment: center;
         }
         Text {
             text: root.value;
             color: Theme.text;
-            font-size: 11px;
+            font-size: 10px;
             horizontal-stretch: 1;
             horizontal-alignment: right;
             vertical-alignment: center;
@@ -375,14 +461,24 @@ export component SearchBox inherits Rectangle {
 
     height: 32px;
     border-radius: 9px;
-    background: #101825;
+    background: #0F1723;
     border-width: 1px;
     border-color: #223047;
 
+    Image {
+        x: 11px;
+        y: (parent.height - 13px) / 2;
+        width: 13px;
+        height: 13px;
+        source: @image-url("icons/search.svg");
+        colorize: Theme.faint;
+        image-fit: contain;
+    }
+
     TextInput {
-        x: 12px;
+        x: 34px;
         y: 0;
-        width: parent.width - 24px;
+        width: parent.width - 46px;
         height: 100%;
         text <=> root.text;
         color: Theme.text;
@@ -393,14 +489,54 @@ export component SearchBox inherits Rectangle {
     }
 
     if root.text == "" : Text {
-        x: 12px;
+        x: 34px;
         y: 0;
-        width: parent.width - 24px;
+        width: parent.width - 46px;
         height: 100%;
         text: "搜索进程、PID 或用户";
         color: Theme.faint;
         font-size: 12px;
         vertical-alignment: center;
+    }
+}
+
+export component Segmented inherits Rectangle {
+    in property <[string]> options;
+    in-out property <int> current: 0;
+    callback changed(int);
+
+    height: 30px;
+    border-radius: 8px;
+    background: #0C131E;
+    border-width: 1px;
+    border-color: Theme.stroke-soft;
+
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        for option[i] in root.options : Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 6px;
+            background: root.current == i ? Theme.panel-3 : transparent;
+            animate background { duration: 120ms; }
+            Text {
+                width: 100%;
+                height: 100%;
+                text: option;
+                color: root.current == i ? Theme.text : Theme.faint;
+                font-size: 10px;
+                font-weight: root.current == i ? 600 : 400;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.current = i;
+                    root.changed(i);
+                }
+            }
+        }
     }
 }
 
@@ -420,8 +556,9 @@ export component SortHeader inherits Rectangle {
         height: parent.height;
         text: root.label + (root.active == root.column ? (root.asc ? " ↑" : " ↓") : "");
         color: root.active == root.column ? Theme.blue : Theme.muted;
-        font-size: 10px;
-        font-weight: 600;
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.3px;
         vertical-alignment: center;
         overflow: elide;
         wrap: no-wrap;
@@ -438,8 +575,9 @@ export component ProcessRowItem inherits Rectangle {
     in property <bool> selected: false;
     callback clicked();
 
-    height: 36px;
-    background: root.selected ? Theme.blue.with-alpha(0.16) : (ta.has-hover ? #141D2B : transparent);
+    height: 40px;
+    background: root.selected ? Theme.blue.with-alpha(0.14) : (ta.has-hover ? #131C29 : transparent);
+    animate background { duration: 100ms; }
 
     Rectangle {
         x: 0;
@@ -450,69 +588,102 @@ export component ProcessRowItem inherits Rectangle {
     }
 
     HorizontalLayout {
-        padding-left: 12px;
+        padding-left: 10px;
         padding-right: 12px;
         spacing: 8px;
+        cross-axis-alignment: center;
 
-        Text {
-            text: root.data.name;
-            color: Theme.text;
-            font-size: 12px;
-            font-weight: 500;
+        Rectangle {
+            width: 26px;
+            height: 26px;
+            border-radius: 8px;
+            background: root.data.tone == 0 ? #2E6BFF : (root.data.tone == 1 ? #8E5BF0 : (root.data.tone == 2 ? #E07A1F : (root.data.tone == 3 ? #2FAE74 : #3E8E9E)));
+            Text {
+                width: 100%;
+                height: 100%;
+                text: root.data.initial;
+                color: #FFFFFF;
+                font-size: 11px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        VerticalLayout {
             horizontal-stretch: 3;
             min-width: 140px;
+            spacing: 1px;
+            Text {
+                text: root.data.name;
+                color: Theme.text;
+                font-size: 12px;
+                font-weight: 500;
+                overflow: elide;
+                wrap: no-wrap;
+            }
+            Text {
+                text: root.data.detail;
+                color: Theme.faint;
+                font-size: 9px;
+                overflow: elide;
+                wrap: no-wrap;
+            }
+        }
+        Text {
+            text: root.data.pid;
+            color: Theme.faint;
+            font-size: 10px;
+            width: 54px;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+        }
+        Text {
+            text: root.data.user;
+            color: Theme.muted;
+            font-size: 10px;
+            width: 92px;
             vertical-alignment: center;
             overflow: elide;
             wrap: no-wrap;
         }
         Text {
-            text: root.data.pid;
-            color: Theme.faint;
-            font-size: 11px;
-            width: 60px;
-            vertical-alignment: center;
-            horizontal-alignment: right;
-        }
-        Text {
             text: root.data.status;
             color: root.data.state-level == 0 ? Theme.green : (root.data.state-level == 1 ? Theme.muted : Theme.orange);
-            font-size: 11px;
-            width: 66px;
+            font-size: 10px;
+            width: 62px;
             vertical-alignment: center;
         }
-        Text {
-            text: root.data.cpu-text;
-            color: root.data.cpu >= 50 ? Theme.orange : Theme.text;
-            font-size: 11px;
-            width: 72px;
-            horizontal-alignment: right;
-            vertical-alignment: center;
+        VerticalLayout {
+            width: 76px;
+            spacing: 2px;
+            Text {
+                text: root.data.cpu-text;
+                color: root.data.cpu >= 50 ? Theme.orange : Theme.text;
+                font-size: 10px;
+                horizontal-alignment: right;
+            }
+            Bar {
+                value: root.data.cpu;
+                accent: root.data.cpu >= 50 ? Theme.orange : Theme.blue;
+                height: 2px;
+            }
         }
         Text {
             text: root.data.memory-text;
             color: Theme.text;
-            font-size: 11px;
-            width: 84px;
+            font-size: 10px;
+            width: 80px;
             horizontal-alignment: right;
             vertical-alignment: center;
         }
         Text {
             text: root.data.disk-text;
             color: Theme.muted;
-            font-size: 11px;
-            width: 92px;
+            font-size: 10px;
+            width: 86px;
             horizontal-alignment: right;
             vertical-alignment: center;
-        }
-        Text {
-            text: root.data.detail;
-            color: Theme.faint;
-            font-size: 11px;
-            horizontal-stretch: 2;
-            min-width: 100px;
-            vertical-alignment: center;
-            overflow: elide;
-            wrap: no-wrap;
         }
     }
 
@@ -522,20 +693,201 @@ export component ProcessRowItem inherits Rectangle {
     }
 }
 
+export component CoreCellView inherits Rectangle {
+    in property <int> index;
+    in property <float> usage;
+    in property <string> usage-text;
+    in property <bool> active: true;
+
+    height: 36px;
+    min-width: 32px;
+    border-radius: 7px;
+    background: !root.active ? transparent : (root.usage >= 90 ? Theme.red.with-alpha(0.78) : (root.usage >= 70 ? Theme.orange.with-alpha(0.7) : (root.usage >= 35 ? Theme.blue.with-alpha(0.55) : Theme.blue.with-alpha(0.22))));
+    border-width: 1px;
+    border-color: !root.active ? transparent : (root.usage >= 90 ? Theme.red.with-alpha(0.5) : #FFFFFF.with-alpha(0.04));
+
+    VerticalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        spacing: 0px;
+        Text {
+            text: "C" + root.index;
+            color: root.active ? #FFFFFF.with-alpha(0.55) : transparent;
+            font-size: 8px;
+            font-weight: 600;
+        }
+        Text {
+            text: root.active ? root.usage-text : "";
+            color: root.usage >= 35 ? #FFFFFF : Theme.muted;
+            font-size: 11px;
+            font-weight: 700;
+        }
+    }
+}
+
+export component DiskMiniRow inherits Rectangle {
+    in property <DiskMini> data;
+    height: 52px;
+
+    VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 6px;
+            cross-axis-alignment: center;
+            Text {
+                text: root.data.name;
+                color: Theme.text;
+                font-size: 11px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.data.detail;
+                color: Theme.faint;
+                font-size: 9px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+                wrap: no-wrap;
+            }
+            Text {
+                text: root.data.used-text;
+                color: Theme.muted;
+                font-size: 10px;
+                vertical-alignment: center;
+            }
+        }
+        Bar {
+            value: root.data.used-pct;
+            accent: root.data.used-pct >= 90 ? Theme.red : (root.data.used-pct >= 75 ? Theme.orange : Theme.blue);
+            height: 4px;
+        }
+    }
+}
+
+export component NetMiniRow inherits Rectangle {
+    in property <NetMini> data;
+    height: 46px;
+
+    VerticalLayout {
+        spacing: 2px;
+        HorizontalLayout {
+            Text {
+                text: root.data.name;
+                color: Theme.text;
+                font-size: 11px;
+                font-weight: 600;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+                wrap: no-wrap;
+            }
+            Text {
+                text: "↓ " + root.data.down;
+                color: Theme.cyan;
+                font-size: 10px;
+                vertical-alignment: center;
+            }
+            Text {
+                text: "↑ " + root.data.up;
+                color: Theme.pink;
+                font-size: 10px;
+                vertical-alignment: center;
+            }
+        }
+        Text {
+            text: root.data.total;
+            color: Theme.faint;
+            font-size: 9px;
+        }
+    }
+}
+
+export component TopProcessRow inherits Rectangle {
+    in property <TopProcess> data;
+    height: 34px;
+
+    VerticalLayout {
+        spacing: 3px;
+        HorizontalLayout {
+            spacing: 7px;
+            cross-axis-alignment: center;
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                border-radius: 7px;
+                background: root.data.tone == 0 ? #2E6BFF : (root.data.tone == 1 ? #8E5BF0 : (root.data.tone == 2 ? #E07A1F : (root.data.tone == 3 ? #2FAE74 : #3E8E9E)));
+                Text {
+                    width: 100%;
+                    height: 100%;
+                    text: root.data.initial;
+                    color: #FFFFFF;
+                    font-size: 9px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            Text {
+                text: root.data.name;
+                color: Theme.text;
+                font-size: 11px;
+                font-weight: 500;
+                horizontal-stretch: 2;
+                overflow: elide;
+                wrap: no-wrap;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.data.detail;
+                color: Theme.faint;
+                font-size: 9px;
+                horizontal-stretch: 1;
+                overflow: elide;
+                wrap: no-wrap;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.data.cpu-text;
+                color: Theme.blue;
+                font-size: 10px;
+                width: 54px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.data.memory-text;
+                color: Theme.muted;
+                font-size: 10px;
+                width: 68px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+        Bar {
+            value: root.data.bar;
+            accent: Theme.blue;
+            height: 2px;
+        }
+    }
+}
+
 export component DiagTableCard inherits Card {
     in property <string> title;
     in property <string> subtitle;
     in property <[DiagRow]> rows;
 
     VerticalLayout {
-        padding: 16px;
-        spacing: 6px;
+        padding: 14px;
+        spacing: 5px;
 
         HorizontalLayout {
             Text {
                 text: root.title;
                 color: Theme.text;
-                font-size: 13px;
+                font-size: 12px;
                 font-weight: 600;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
@@ -543,48 +895,69 @@ export component DiagTableCard inherits Card {
             Text {
                 text: root.subtitle;
                 color: Theme.faint;
-                font-size: 10px;
+                font-size: 9px;
                 vertical-alignment: center;
             }
         }
 
         Rectangle {
-            height: 26px;
-            background: #0D1420;
-            border-radius: 7px;
+            height: 24px;
+            background: #0C131E;
+            border-radius: 6px;
             HorizontalLayout {
-                padding-left: 10px;
-                padding-right: 10px;
-                spacing: 6px;
-                Text { text: "指标"; color: Theme.faint; font-size: 10px; horizontal-stretch: 1; vertical-alignment: center; }
-                Text { text: "当前"; color: Theme.faint; font-size: 10px; width: 76px; horizontal-alignment: right; vertical-alignment: center; }
-                Text { text: "最大"; color: Theme.faint; font-size: 10px; width: 76px; horizontal-alignment: right; vertical-alignment: center; }
-                Text { text: "P99"; color: Theme.faint; font-size: 10px; width: 76px; horizontal-alignment: right; vertical-alignment: center; }
-                Text { text: "阈值"; color: Theme.faint; font-size: 10px; width: 92px; horizontal-alignment: right; vertical-alignment: center; }
-                Text { text: "超阈"; color: Theme.faint; font-size: 10px; width: 44px; horizontal-alignment: right; vertical-alignment: center; }
+                padding-left: 9px;
+                padding-right: 9px;
+                spacing: 5px;
+                cross-axis-alignment: center;
+                Text { text: "指标 / 趋势"; color: Theme.faint; font-size: 9px; horizontal-stretch: 1; vertical-alignment: center; }
+                Text { text: "当前"; color: Theme.faint; font-size: 9px; width: 64px; horizontal-alignment: right; vertical-alignment: center; }
+                Text { text: "最大"; color: Theme.faint; font-size: 9px; width: 62px; horizontal-alignment: right; vertical-alignment: center; }
+                Text { text: "P99"; color: Theme.faint; font-size: 9px; width: 62px; horizontal-alignment: right; vertical-alignment: center; }
+                Text { text: "阈值"; color: Theme.faint; font-size: 9px; width: 84px; horizontal-alignment: right; vertical-alignment: center; }
+                Text { text: "超阈"; color: Theme.faint; font-size: 9px; width: 36px; horizontal-alignment: right; vertical-alignment: center; }
             }
         }
 
         for row in root.rows : Rectangle {
-            height: 30px;
+            min-height: 40px;
+            vertical-stretch: 1;
+            border-radius: 5px;
+            background: row.level == 2 ? Theme.red.with-alpha(0.07) : (row.level == 1 ? Theme.orange.with-alpha(0.05) : transparent);
             HorizontalLayout {
-                padding-left: 10px;
-                padding-right: 10px;
-                spacing: 6px;
-                Text {
-                    text: row.name;
-                    color: Theme.text;
-                    font-size: 11px;
+                padding-left: 9px;
+                padding-right: 9px;
+                spacing: 5px;
+                cross-axis-alignment: center;
+                VerticalLayout {
                     horizontal-stretch: 1;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    wrap: no-wrap;
+                    spacing: 2px;
+                    Text {
+                        text: row.name;
+                        color: Theme.text;
+                        font-size: 10px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        wrap: no-wrap;
+                    }
+                    Text {
+                        text: row.hint;
+                        color: Theme.faint;
+                        font-size: 8px;
+                        overflow: elide;
+                        wrap: no-wrap;
+                    }
+                    Sparkline {
+                        line: row.spark;
+                        area: "";
+                        accent: row.level == 2 ? Theme.red : (row.level == 1 ? Theme.orange : Theme.blue);
+                        height: 16px;
+                    }
                 }
-                Text { text: row.current; color: row.level == 2 ? Theme.red : (row.level == 1 ? Theme.orange : Theme.green); font-size: 11px; font-weight: 600; width: 76px; horizontal-alignment: right; vertical-alignment: center; }
-                Text { text: row.max; color: Theme.muted; font-size: 11px; width: 76px; horizontal-alignment: right; vertical-alignment: center; }
-                Text { text: row.p99; color: Theme.muted; font-size: 11px; width: 76px; horizontal-alignment: right; vertical-alignment: center; }
-                Text { text: row.threshold; color: Theme.faint; font-size: 11px; width: 92px; horizontal-alignment: right; vertical-alignment: center; }
-                Text { text: row.crossings; color: row.crossings > 0 ? Theme.orange : Theme.faint; font-size: 11px; width: 44px; horizontal-alignment: right; vertical-alignment: center; }
+                Text { text: row.current; color: row.level == 2 ? Theme.red : (row.level == 1 ? Theme.orange : Theme.green); font-size: 10px; font-weight: 600; width: 64px; horizontal-alignment: right; vertical-alignment: center; }
+                Text { text: row.max; color: Theme.muted; font-size: 10px; width: 62px; horizontal-alignment: right; vertical-alignment: center; }
+                Text { text: row.p99; color: Theme.muted; font-size: 10px; width: 62px; horizontal-alignment: right; vertical-alignment: center; }
+                Text { text: row.threshold; color: Theme.faint; font-size: 10px; width: 84px; horizontal-alignment: right; vertical-alignment: center; }
+                Text { text: row.crossings; color: row.crossings > 0 ? Theme.orange : Theme.faint; font-size: 10px; width: 36px; horizontal-alignment: right; vertical-alignment: center; }
             }
         }
     }
@@ -592,8 +965,8 @@ export component DiagTableCard inherits Card {
 
 export component DiagMarkChip inherits Rectangle {
     in property <DiagMarkRow> mark;
-    height: 46px;
-    width: 214px;
+    height: 50px;
+    width: 208px;
     border-radius: 9px;
     background: Theme.panel-2;
     border-width: 1px;
@@ -608,7 +981,7 @@ export component DiagMarkChip inherits Rectangle {
         Text {
             text: root.mark.label;
             color: Theme.text;
-            font-size: 11px;
+            font-size: 10px;
             font-weight: 600;
             overflow: elide;
             wrap: no-wrap;
@@ -616,9 +989,83 @@ export component DiagMarkChip inherits Rectangle {
         Text {
             text: root.mark.summary;
             color: Theme.faint;
-            font-size: 10px;
+            font-size: 9px;
             overflow: elide;
             wrap: no-wrap;
+        }
+    }
+}
+
+export component WindowTitleBar inherits Rectangle {
+    in property <string> section;
+    callback minimize();
+    callback toggle-maximize();
+    callback close();
+
+    height: Theme.titlebar-height;
+    background: Theme.titlebar;
+
+    WindowMoveArea {
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 8px;
+            spacing: 8px;
+            cross-axis-alignment: center;
+
+            Rectangle {
+                width: 17px;
+                height: 17px;
+                border-radius: 5px;
+                background: @linear-gradient(135deg, #2E9BFF 0%, #0A6BE0 100%);
+                Text {
+                    width: 100%;
+                    height: 100%;
+                    text: "T";
+                    color: #FFFFFF;
+                    font-size: 10px;
+                    font-weight: 800;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            Text {
+                text: "TMOP";
+                color: Theme.text;
+                font-size: 11px;
+                font-weight: 800;
+                letter-spacing: 0.5px;
+                vertical-alignment: center;
+            }
+            Text {
+                text: "SLINT";
+                color: Theme.blue;
+                font-size: 8px;
+                font-weight: 700;
+                letter-spacing: 1px;
+                vertical-alignment: center;
+            }
+            Rectangle { width: 1px; height: 12px; background: Theme.stroke; }
+            Text {
+                text: root.section;
+                color: Theme.faint;
+                font-size: 10px;
+                vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; background: transparent; }
+
+            WindowButton {
+                glyph: "—";
+                clicked => { root.minimize(); }
+            }
+            WindowButton {
+                glyph: "□";
+                clicked => { root.toggle-maximize(); }
+            }
+            WindowButton {
+                glyph: "×";
+                danger: true;
+                clicked => { root.close(); }
+            }
         }
     }
 }

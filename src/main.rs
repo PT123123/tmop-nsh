@@ -38,6 +38,12 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     {
         let vm = vm.clone();
+        ui.on_set_filter(move |index| {
+            vm.borrow_mut().set_filter(index);
+        });
+    }
+    {
+        let vm = vm.clone();
         ui.on_sort_by(move |column| {
             vm.borrow_mut().toggle_sort(column.as_str());
         });
@@ -160,10 +166,47 @@ fn main() -> Result<(), slint::PlatformError> {
                 .lock()
                 .map(|guard| guard.diag.report())
                 .unwrap_or_default();
-            let message = match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_text(report)) {
+            let message = match arboard::Clipboard::new()
+                .and_then(|mut clipboard| clipboard.set_text(report))
+            {
                 Ok(()) => "诊断报告已复制到剪贴板".to_string(),
                 Err(error) => format!("复制失败：{error}"),
             };
+            if let Some(ui) = weak.upgrade() {
+                show_toast(&ui, &toast, message);
+            }
+        });
+    }
+    {
+        let vm = vm.clone();
+        let shared = shared.clone();
+        let weak = ui.as_weak();
+        let toast = toast.clone();
+        ui.on_copy_path(move || {
+            let pid = vm.borrow().selected_pid;
+            let exe = selected_exe(&shared, pid);
+            let message = if exe.is_empty() {
+                "没有可复制的路径".to_string()
+            } else {
+                match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_text(exe)) {
+                    Ok(()) => "路径已复制到剪贴板".to_string(),
+                    Err(error) => format!("复制失败：{error}"),
+                }
+            };
+            if let Some(ui) = weak.upgrade() {
+                show_toast(&ui, &toast, message);
+            }
+        });
+    }
+    {
+        let vm = vm.clone();
+        let shared = shared.clone();
+        let weak = ui.as_weak();
+        let toast = toast.clone();
+        ui.on_open_location(move || {
+            let pid = vm.borrow().selected_pid;
+            let exe = selected_exe(&shared, pid);
+            let message = open_location(&exe);
             if let Some(ui) = weak.upgrade() {
                 show_toast(&ui, &toast, message);
             }
@@ -194,6 +237,44 @@ fn main() -> Result<(), slint::PlatformError> {
     Ok(())
 }
 
+fn selected_exe(shared: &Arc<Mutex<crate::core::sampler::Shared>>, pid: i32) -> String {
+    if pid <= 0 {
+        return String::new();
+    }
+    shared
+        .lock()
+        .ok()
+        .and_then(|guard| {
+            guard
+                .processes
+                .iter()
+                .find(|process| process.pid == pid as u32)
+                .map(|process| process.exe.clone())
+        })
+        .unwrap_or_default()
+}
+
+fn open_location(exe: &str) -> String {
+    if exe.is_empty() || !std::path::Path::new(exe).exists() {
+        return "找不到可执行文件路径".to_string();
+    }
+    let spawned = if cfg!(target_os = "windows") {
+        std::process::Command::new("explorer.exe")
+            .arg(format!("/select,{exe}"))
+            .spawn()
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("open").arg("-R").arg(exe).spawn()
+    } else {
+        std::process::Command::new("xdg-open")
+            .arg(std::path::Path::new(exe).parent().unwrap_or(std::path::Path::new(".")))
+            .spawn()
+    };
+    match spawned {
+        Ok(_) => "已在文件管理器中打开".to_string(),
+        Err(error) => format!("打开失败：{error}"),
+    }
+}
+
 fn show_toast(ui: &AppWindow, toast: &Rc<RefCell<Toast>>, text: impl Into<String>) {
     let text = text.into();
     *toast.borrow_mut() = Toast {
@@ -210,7 +291,7 @@ fn apply_ui(
     process_model: &Rc<slint::VecModel<ProcessRow>>,
     toast: &Rc<RefCell<Toast>>,
 ) {
-    let (overview, diag, system, selected, rows, total, running, paused, interval_ms) = {
+    let (overview, diag, system, selected, rows, chart, total, running, paused, interval_ms) = {
         let guard = shared.lock().unwrap_or_else(|error| error.into_inner());
         let diag_view = guard.diag.view();
         let overview = viewmodel::overview_ui(&guard, &diag_view);
@@ -218,6 +299,7 @@ fn apply_ui(
         let system = viewmodel::system_ui(&guard);
         let selected = vm.borrow().selected(&guard);
         let rows = vm.borrow_mut().process_rows(&guard);
+        let chart = vm.borrow().selected_chart();
         let running = guard
             .processes
             .iter()
@@ -229,6 +311,7 @@ fn apply_ui(
             system,
             selected,
             rows,
+            chart,
             guard.system.process_count as i32,
             running,
             diag_view.paused,
@@ -248,6 +331,8 @@ fn apply_ui(
     ui.set_disk_detail(overview.disk_detail.into());
     ui.set_net_detail(overview.net_detail.into());
     ui.set_cores(Rc::new(slint::VecModel::from(overview.cores)).into());
+    ui.set_core_cells(Rc::new(slint::VecModel::from(overview.core_cells)).into());
+    ui.set_core_subtitle(overview.core_subtitle.into());
     ui.set_cpu_line(overview.cpu_line.into());
     ui.set_cpu_area(overview.cpu_area.into());
     ui.set_mem_line(overview.mem_line.into());
@@ -261,13 +346,15 @@ fn apply_ui(
     ui.set_health_title(overview.health_title.into());
     ui.set_health_detail(overview.health_detail.into());
     ui.set_ring_arc(overview.ring_arc.into());
-    ui.set_top_processes(Rc::new(slint::VecModel::from(overview.top)).into());
+    ui.set_top_cpu(Rc::new(slint::VecModel::from(overview.top_cpu)).into());
+    ui.set_top_memory(Rc::new(slint::VecModel::from(overview.top_memory)).into());
+    ui.set_top_disk(Rc::new(slint::VecModel::from(overview.top_disk)).into());
+    ui.set_overview_disks(Rc::new(slint::VecModel::from(overview.overview_disks)).into());
+    ui.set_overview_nets(Rc::new(slint::VecModel::from(overview.overview_nets)).into());
     ui.set_sys_os(overview.sys_os.into());
-    ui.set_sys_cpu(overview.sys_cpu.into());
     ui.set_sys_uptime(overview.sys_uptime.into());
-    ui.set_sys_boot(overview.sys_boot.into());
     ui.set_sys_procs(overview.sys_procs.into());
-    ui.set_sys_user(overview.sys_user.into());
+    ui.set_sys_frequency(overview.sys_frequency.into());
 
     // Processes
     if let Some(rows) = rows {
@@ -280,12 +367,18 @@ fn apply_ui(
         ui.set_selected_exe(info.exe.into());
         ui.set_selected_cmd(info.cmd.into());
         ui.set_selected_user(info.user.into());
+        ui.set_selected_stats(info.stats.into());
+        ui.set_selected_cpu_line(chart.0.into());
+        ui.set_selected_cpu_area(chart.1.into());
     } else {
         ui.set_selected_pid(-1);
         ui.set_selected_name("".into());
         ui.set_selected_exe("".into());
         ui.set_selected_cmd("".into());
         ui.set_selected_user("".into());
+        ui.set_selected_stats("".into());
+        ui.set_selected_cpu_line("".into());
+        ui.set_selected_cpu_area("".into());
     }
 
     // Diagnostics
@@ -297,6 +390,9 @@ fn apply_ui(
     ui.set_diag_verdict(diag.verdict.into());
     ui.set_diag_verdict_detail(diag.verdict_detail.into());
     ui.set_diag_verdict_color(diag.verdict_color);
+    ui.set_diag_ok_count(diag.ok_count);
+    ui.set_diag_warn_count(diag.warn_count);
+    ui.set_diag_hot_count(diag.hot_count);
     ui.set_diag_live_cpu(diag.live_cpu.into());
     ui.set_diag_live_memory(diag.live_memory.into());
     ui.set_diag_live_disk(diag.live_disk.into());
@@ -317,6 +413,7 @@ fn apply_ui(
     ui.set_sys_mem_free(system.mem_free.into());
     ui.set_sys_swap(system.swap.into());
     ui.set_sys_mem_pct(system.mem_pct);
+    ui.set_sys_swap_pct(system.swap_pct);
     ui.set_sys_uptime_long(system.uptime.into());
     ui.set_sys_boot_time(system.boot_time.into());
     ui.set_sys_process_count(system.process_count.into());
@@ -333,7 +430,7 @@ fn apply_ui(
         .into(),
     );
     ui.set_status_right(
-        format!("GPL-3.0 · Rust + Slint · {}", crate::core::format::clock_now()).into(),
+        format!("TMOP Slint v0.2.0 · GPL-3.0 · {}", crate::core::format::clock_now()).into(),
     );
 
     let toast_text = {

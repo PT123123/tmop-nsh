@@ -1,7 +1,45 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../theme.slint";
-import { DiskRow, NetRow } from "../models.slint";
-import { Card, InfoRow, Bar } from "../widgets.slint";
+import { CoreCell, DiskRow, NetRow } from "../models.slint";
+import { Card, InfoRow, Bar, CoreCellView } from "../widgets.slint";
+
+component DiskRing inherits Rectangle {
+    in property <float> pct: 0;
+    in property <string> ring;
+
+    width: 46px;
+    height: 46px;
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: 23px;
+        border-width: 4px;
+        border-color: #1B2637;
+        background: transparent;
+    }
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        fit: fill;
+        commands: root.ring;
+        stroke: root.pct >= 90 ? Theme.red : (root.pct >= 75 ? Theme.orange : Theme.blue);
+        stroke-width: 4px;
+        stroke-line-cap: round;
+    }
+    Text {
+        width: 100%;
+        height: 100%;
+        text: Math.round(root.pct) + "%";
+        color: Theme.text;
+        font-size: 9px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
 
 export component SystemPage inherits Rectangle {
     in property <string> os-name;
@@ -18,10 +56,13 @@ export component SystemPage inherits Rectangle {
     in property <string> mem-free;
     in property <string> swap;
     in property <float> mem-pct;
+    in property <float> swap-pct;
     in property <string> uptime;
     in property <string> boot-time;
     in property <string> process-count;
     in property <string> sample-info;
+    in property <[CoreCell]> core-cells;
+    in property <string> core-subtitle;
     in property <[DiskRow]> disks;
     in property <[NetRow]> networks;
 
@@ -31,27 +72,38 @@ export component SystemPage inherits Rectangle {
         content-width: self.width;
 
         VerticalLayout {
-            padding: 18px;
-            spacing: 12px;
+            alignment: start;
+            padding: 16px;
+            spacing: 10px;
 
-            Text {
-                text: "系统信息";
-                color: Theme.text;
-                font-size: 22px;
-                font-weight: 700;
+            HorizontalLayout {
+                cross-axis-alignment: center;
+                Text {
+                    text: "系统信息";
+                    color: Theme.text;
+                    font-size: 21px;
+                    font-weight: 700;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: root.host + " · " + root.user;
+                    color: Theme.faint;
+                    font-size: 10px;
+                }
             }
 
             HorizontalLayout {
                 height: 176px;
-                spacing: 12px;
+                spacing: 10px;
 
                 Card {
                     horizontal-stretch: 1;
                     VerticalLayout {
-                        padding: 15px;
-                        spacing: 3px;
-                        Text { text: "操作系统"; color: Theme.muted; font-size: 11px; font-weight: 600; }
-                        Rectangle { height: 4px; background: transparent; }
+                        alignment: start;
+                        padding: 14px;
+                        spacing: 2px;
+                        Text { text: "操作系统"; color: Theme.muted; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; }
+                        Rectangle { height: 5px; background: transparent; }
                         InfoRow { label: "名称"; value: root.os-name; }
                         InfoRow { label: "版本"; value: root.os-version; }
                         InfoRow { label: "内核"; value: root.kernel; }
@@ -63,14 +115,15 @@ export component SystemPage inherits Rectangle {
                 Card {
                     horizontal-stretch: 1;
                     VerticalLayout {
-                        padding: 15px;
-                        spacing: 3px;
-                        Text { text: "处理器"; color: Theme.muted; font-size: 11px; font-weight: 600; }
-                        Rectangle { height: 4px; background: transparent; }
+                        alignment: start;
+                        padding: 14px;
+                        spacing: 2px;
+                        Text { text: "处理器"; color: Theme.muted; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; }
+                        Rectangle { height: 5px; background: transparent; }
                         Text {
                             text: root.cpu-brand;
                             color: Theme.text;
-                            font-size: 12px;
+                            font-size: 11px;
                             font-weight: 600;
                             overflow: elide;
                             wrap: no-wrap;
@@ -78,98 +131,188 @@ export component SystemPage inherits Rectangle {
                         InfoRow { label: "架构"; value: root.arch; }
                         InfoRow { label: "物理核心"; value: root.physical; }
                         InfoRow { label: "逻辑核心"; value: root.logical; }
+                        InfoRow { label: "调度"; value: "动态采样"; }
                     }
                 }
 
                 Card {
                     horizontal-stretch: 1;
                     VerticalLayout {
-                        padding: 15px;
-                        spacing: 3px;
-                        Text { text: "内存"; color: Theme.muted; font-size: 11px; font-weight: 600; }
-                        Rectangle { height: 4px; background: transparent; }
+                        alignment: start;
+                        padding: 14px;
+                        spacing: 2px;
+                        Text { text: "内存"; color: Theme.muted; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; }
+                        Rectangle { height: 5px; background: transparent; }
                         InfoRow { label: "总容量"; value: root.mem-total; }
                         InfoRow { label: "已使用"; value: root.mem-used; }
                         InfoRow { label: "可用"; value: root.mem-free; }
                         InfoRow { label: "交换空间"; value: root.swap; }
-                        Bar { value: root.mem-pct; accent: Theme.purple; }
+                        HorizontalLayout {
+                            height: 22px;
+                            spacing: 6px;
+                            cross-axis-alignment: center;
+                            Bar {
+                                value: root.mem-pct;
+                                accent: root.mem-pct >= 85 ? Theme.red : Theme.purple;
+                                horizontal-stretch: 3;
+                            }
+                            Text {
+                                text: "交换 " + Math.round(root.swap-pct) + "%";
+                                color: Theme.faint;
+                                font-size: 9px;
+                                vertical-alignment: center;
+                            }
+                        }
                     }
                 }
 
                 Card {
                     horizontal-stretch: 1;
                     VerticalLayout {
-                        padding: 15px;
-                        spacing: 3px;
-                        Text { text: "运行状态"; color: Theme.muted; font-size: 11px; font-weight: 600; }
-                        Rectangle { height: 4px; background: transparent; }
+                        alignment: start;
+                        padding: 14px;
+                        spacing: 2px;
+                        Text { text: "运行状态"; color: Theme.muted; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; }
+                        Rectangle { height: 5px; background: transparent; }
                         InfoRow { label: "已运行"; value: root.uptime; }
                         InfoRow { label: "启动时间"; value: root.boot-time; }
                         InfoRow { label: "进程数量"; value: root.process-count; }
                         InfoRow { label: "采样"; value: root.sample-info; }
+                        InfoRow { label: "健康"; value: "实时监控"; }
+                    }
+                }
+            }
+
+            Card {
+                height: 140px;
+                VerticalLayout {
+                    alignment: start;
+                    padding: 14px;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        cross-axis-alignment: center;
+                        Text {
+                            text: "处理器核心";
+                            color: Theme.text;
+                            font-size: 12px;
+                            font-weight: 600;
+                            horizontal-stretch: 1;
+                        }
+                        Text {
+                            text: root.core-subtitle;
+                            color: Theme.faint;
+                            font-size: 9px;
+                        }
+                    }
+
+                    GridLayout {
+                        spacing: 6px;
+                        for cell in root.core-cells : CoreCellView {
+                            row: cell.row;
+                            col: cell.col;
+                            index: cell.index;
+                            usage: cell.usage;
+                            usage-text: cell.usage-text;
+                            active: cell.active;
+                            horizontal-stretch: 1;
+                        }
                     }
                 }
             }
 
             HorizontalLayout {
-                spacing: 12px;
+                spacing: 10px;
 
                 Card {
                     horizontal-stretch: 3;
                     VerticalLayout {
-                        padding: 16px;
-                        spacing: 6px;
+                        alignment: start;
+                        padding: 14px;
+                        spacing: 4px;
 
-                        Text {
-                            text: "存储设备";
-                            color: Theme.text;
-                            font-size: 13px;
-                            font-weight: 600;
+                        HorizontalLayout {
+                            cross-axis-alignment: center;
+                            Text {
+                                text: "存储设备";
+                                color: Theme.text;
+                                font-size: 12px;
+                                font-weight: 600;
+                                horizontal-stretch: 1;
+                            }
+                            Text {
+                                text: root.disks.length + " 个卷";
+                                color: Theme.faint;
+                                font-size: 9px;
+                            }
                         }
 
                         if root.disks.length == 0 : Text {
                             text: "没有检测到磁盘";
                             color: Theme.faint;
-                            font-size: 11px;
+                            font-size: 10px;
                         }
 
                         for disk in root.disks : Rectangle {
-                            height: 58px;
-                            VerticalLayout {
-                                spacing: 4px;
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    Text {
-                                        text: disk.name;
-                                        color: Theme.text;
-                                        font-size: 12px;
-                                        font-weight: 600;
-                                        horizontal-stretch: 1;
-                                        overflow: elide;
-                                        wrap: no-wrap;
-                                        vertical-alignment: center;
+                            height: 62px;
+                            HorizontalLayout {
+                                spacing: 10px;
+                                cross-axis-alignment: center;
+
+                                DiskRing {
+                                    pct: disk.used-pct;
+                                    ring: disk.ring;
+                                }
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 3px;
+                                    HorizontalLayout {
+                                        cross-axis-alignment: center;
+                                        Text {
+                                            text: disk.name;
+                                            color: Theme.text;
+                                            font-size: 11px;
+                                            font-weight: 600;
+                                            horizontal-stretch: 1;
+                                            overflow: elide;
+                                            wrap: no-wrap;
+                                        }
+                                        Text {
+                                            text: disk.rate;
+                                            color: Theme.muted;
+                                            font-size: 9px;
+                                        }
+                                    }
+                                    Bar {
+                                        value: disk.used-pct;
+                                        accent: disk.used-pct >= 90 ? Theme.red : (disk.used-pct >= 75 ? Theme.orange : Theme.blue);
+                                        height: 3px;
                                     }
                                     Text {
-                                        text: disk.mount + " · " + disk.fs + " · " + disk.kind + " · " + disk.rate;
+                                        text: (disk.mount == "" ? "" : disk.mount + " · ") + disk.fs + " · " + disk.kind;
                                         color: Theme.faint;
-                                        font-size: 10px;
-                                        horizontal-stretch: 2;
+                                        font-size: 9px;
                                         overflow: elide;
                                         wrap: no-wrap;
-                                        vertical-alignment: center;
-                                    }
-                                    Text {
-                                        text: disk.size + " · 可用 " + disk.free;
-                                        color: Theme.muted;
-                                        font-size: 10px;
-                                        horizontal-alignment: right;
-                                        vertical-alignment: center;
                                     }
                                 }
-                                Bar {
-                                    value: disk.used-pct;
-                                    accent: disk.used-pct >= 90 ? Theme.red : (disk.used-pct >= 75 ? Theme.orange : Theme.blue);
-                                    height: 4px;
+
+                                VerticalLayout {
+                                    width: 118px;
+                                    spacing: 2px;
+                                    Text {
+                                        text: disk.size;
+                                        color: Theme.text;
+                                        font-size: 10px;
+                                        horizontal-alignment: right;
+                                    }
+                                    Text {
+                                        text: "可用 " + disk.free;
+                                        color: Theme.faint;
+                                        font-size: 9px;
+                                        horizontal-alignment: right;
+                                    }
                                 }
                             }
                         }
@@ -179,57 +322,64 @@ export component SystemPage inherits Rectangle {
                 Card {
                     horizontal-stretch: 2;
                     VerticalLayout {
-                        padding: 16px;
-                        spacing: 6px;
+                        alignment: start;
+                        padding: 14px;
+                        spacing: 4px;
 
-                        Text {
-                            text: "网络接口";
-                            color: Theme.text;
-                            font-size: 13px;
-                            font-weight: 600;
+                        HorizontalLayout {
+                            cross-axis-alignment: center;
+                            Text {
+                                text: "网络接口";
+                                color: Theme.text;
+                                font-size: 12px;
+                                font-weight: 600;
+                                horizontal-stretch: 1;
+                            }
+                            Text {
+                                text: root.networks.length + " 个";
+                                color: Theme.faint;
+                                font-size: 9px;
+                            }
                         }
 
                         if root.networks.length == 0 : Text {
                             text: "没有检测到网络接口";
                             color: Theme.faint;
-                            font-size: 11px;
+                            font-size: 10px;
                         }
 
                         for net in root.networks : Rectangle {
-                            height: 52px;
+                            height: 56px;
                             VerticalLayout {
-                                spacing: 3px;
+                                spacing: 2px;
                                 HorizontalLayout {
-                                    spacing: 8px;
+                                    cross-axis-alignment: center;
                                     Text {
                                         text: net.name;
                                         color: Theme.text;
-                                        font-size: 12px;
+                                        font-size: 11px;
                                         font-weight: 600;
                                         horizontal-stretch: 1;
                                         overflow: elide;
                                         wrap: no-wrap;
-                                        vertical-alignment: center;
                                     }
                                     Text {
                                         text: net.rate;
                                         color: Theme.cyan;
-                                        font-size: 10px;
-                                        horizontal-alignment: right;
-                                        vertical-alignment: center;
+                                        font-size: 9px;
                                     }
                                 }
                                 Text {
                                     text: net.ips;
                                     color: Theme.muted;
-                                    font-size: 10px;
+                                    font-size: 9px;
                                     overflow: elide;
                                     wrap: no-wrap;
                                 }
                                 Text {
                                     text: "累计 ↓ " + net.rx + " · ↑ " + net.tx + " · " + net.mac;
                                     color: Theme.faint;
-                                    font-size: 10px;
+                                    font-size: 9px;
                                     overflow: elide;
                                     wrap: no-wrap;
                                 }
