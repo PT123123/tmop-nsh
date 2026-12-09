@@ -575,7 +575,7 @@ fn apply_ui(
         )
         .into(),
     );
-    ui.set_status_right("TMOP Slint v0.3.0 · GPL-3.0".into());
+    ui.set_status_right("TMOP NSH v0.4.0 · GPL-3.0".into());
     ui.set_clock_time(crate::core::format::clock_now().into());
 
     let toast_text = {

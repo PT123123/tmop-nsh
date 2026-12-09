@@ -1,4 +1,4 @@
-# TMOP Slint
+# TMOP NSH
 
 用 [Slint](https://slint.dev) 复刻的轻量级系统监视器，保留 TMOP 的四个核心页面：**概览、进程、诊断、系统**。
 
@@ -50,7 +50,7 @@ cargo run --release
 
 ## 依赖
 
-- Slint 1.19（winit + femtovg 渲染）
+- Slint 1.19（winit + 软件渲染器）
 - sysinfo 0.40
 - arboard（复制路径与诊断报告）
 - chrono（时间显示）

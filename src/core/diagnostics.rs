@@ -375,7 +375,7 @@ impl Diagnostics {
 
     pub fn report(&self) -> String {
         let mut out = String::new();
-        out.push_str("TMOP Slint 诊断报告\n");
+        out.push_str("TMOP NSH 诊断报告\n");
         let interval = if self.interval_ms >= 1000 && self.interval_ms % 1000 == 0 {
             format!("{} s", self.interval_ms / 1000)
         } else {
