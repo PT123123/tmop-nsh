@@ -4,8 +4,6 @@
 //! every other hue is a low-contrast slate so charts and cards do not shout.
 
 pub const BG: u32 = 0x0b0e14;
-pub const TITLE: u32 = 0x0d1118;
-pub const SIDEBAR: u32 = 0x0f131b;
 pub const CARD: u32 = 0x141922;
 pub const CARD_SOFT: u32 = 0x11161e;
 pub const TRACK: u32 = 0x1b212c;
@@ -22,12 +20,11 @@ pub const RED: u32 = 0xd6554c;
 pub const CYAN: u32 = 0x6d929c;
 
 /// Gradient stops. They stay in the dark range: the hue drifts, the value does
-/// not, so the depth reads without the background turning into a colour.
+/// not, so the depth reads without the background turning into a colour. The
+/// backdrop paints them in one drawing, so they are not per-view gradients.
 pub const BG_FROM: u32 = 0x1a2333;
 pub const BG_VIA: u32 = 0x111825;
 pub const BG_TO: u32 = 0x080b11;
-pub const CARD_FROM: u32 = 0x181f2b;
-pub const CARD_TO: u32 = 0x11151d;
 pub const SIDEBAR_FROM: u32 = 0x18202d;
 pub const SIDEBAR_TO: u32 = 0x0a0e15;
 pub const TITLE_FROM: u32 = 0x121824;

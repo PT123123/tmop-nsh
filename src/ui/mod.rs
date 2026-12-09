@@ -1,5 +1,6 @@
 //! Application shell: custom title bar, sidebar, header and page routing.
 
+mod backdrop;
 mod diagnostics;
 mod overview;
 mod processes;
@@ -69,11 +70,10 @@ fn shell(ui: Ui) -> impl IntoElement {
         .h_full()
         .flex_col()
         .bg(rgb(t::BG))
-        .bg_linear_to_br()
-        .gradient_from(rgb(t::BG_FROM))
-        .gradient_via(rgb(t::BG_VIA))
-        .gradient_to(rgb(t::BG_TO))
         .text_color(rgb(t::TEXT))
+        // The backdrop paints the window, the title bar and the sidebar in one
+        // drawing; the bars on top of it stay transparent.
+        .child(backdrop::backdrop())
         .child(titlebar(ui.clone()))
         .child(
             view()
@@ -87,25 +87,10 @@ fn shell(ui: Ui) -> impl IntoElement {
                         .flex_1()
                         .flex_col()
                         .overflow_hidden()
-                        .child(glow())
                         .child(header(ui.clone()))
                         .child(pages(ui)),
                 ),
         )
-}
-
-/// A very soft light in the accent hue, behind the content. It gives the page
-/// a direction of light without lifting the background out of the dark range.
-fn glow() -> View {
-    view()
-        .w(px(620.0))
-        .h(px(380.0))
-        .absolute()
-        .left(px(0.0))
-        .top(px(0.0))
-        .bg_radial()
-        .gradient_from(rgba(t::alpha(t::GLOW, 0x2a)))
-        .gradient_to(rgba(0x00000000))
 }
 
 fn titlebar(ui: Ui) -> impl IntoElement {
@@ -113,10 +98,6 @@ fn titlebar(ui: Ui) -> impl IntoElement {
     let time_ui = ui;
     title_bar()
         .h(px(44.0))
-        .bg(rgb(t::TITLE))
-        .bg_linear_to_r()
-        .gradient_from(rgb(t::TITLE_FROM))
-        .gradient_to(rgb(t::TITLE_TO))
         .border_b_1()
         .border_color(rgb(t::BORDER))
         .child(
@@ -183,10 +164,6 @@ fn sidebar(ui: Ui) -> impl IntoElement {
         .w(px(68.0))
         .h_full()
         .flex_shrink_0()
-        .bg(rgb(t::SIDEBAR))
-        .bg_linear_to_b()
-        .gradient_from(rgb(t::SIDEBAR_FROM))
-        .gradient_to(rgb(t::SIDEBAR_TO))
         .border_r_1()
         .border_color(rgb(t::BORDER))
         .flex_col()
@@ -211,7 +188,7 @@ fn sidebar(ui: Ui) -> impl IntoElement {
                         .text_color(rgb(t::DIM)),
                 )
                 .child(
-                    text("0.5.0")
+                    text("0.5.1")
                         .text_size(px(9.0))
                         .text_color(rgb(t::DIM)),
                 ),

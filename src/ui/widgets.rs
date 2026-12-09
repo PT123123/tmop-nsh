@@ -10,9 +10,6 @@ use nsh_core::prelude::*;
 pub fn card() -> View {
     view()
         .bg(rgb(t::CARD))
-        .bg_linear_to_b()
-        .gradient_from(rgb(t::CARD_FROM))
-        .gradient_to(rgb(t::CARD_TO))
         .rounded(px(12.0))
         .border_1()
         .border_color(rgb(t::BORDER))
