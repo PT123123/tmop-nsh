@@ -17,6 +17,13 @@ struct Toast {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    // The femtovg/OpenGL renderer keeps large private allocations in the integrated-GPU driver
+    // (~300 MB on this machine). The dashboard only refreshes every 2 s, so the software renderer
+    // is more than enough and keeps private memory around 20 MB.
+    slint::BackendSelector::new()
+        .renderer_name("software".to_string())
+        .select()?;
+
     const REFRESH_MS: u64 = 2000;
 
     let _sampler = crate::core::sampler::Sampler::start(REFRESH_MS);
