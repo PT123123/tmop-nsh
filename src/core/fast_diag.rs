@@ -5,13 +5,13 @@
 //! 100–2000 ms only while the page is open (or while "keep sampling" is on), keeps maximum and
 //! P99 over the whole run, and can drop a mark whose 10 s before and after are preserved.
 //!
-//! Data source is `sysinfo`, so the app stays cross-platform. Counters that only exist in
-//! Windows PDH (DPC, interrupt time, disk/processor queues, GPU engines, processor performance)
-//! are declared unavailable: they stay in the metric table with an explicit "unavailable" note
-//! instead of showing a made-up number.
+//! On Windows the exact kernel counters come from PDH: commit limit, page reads, DPC and
+//! interrupt time, per-core performance, disk/processor queues and GPU engines are real values,
+//! layered over `sysinfo`'s disk and network throughput. Elsewhere the sampler stays usable with
+//! `sysinfo` alone and marks those counters unavailable instead of showing a made-up number.
 
 use crate::core::format::{bytes, bytes_rate};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -173,20 +173,64 @@ impl Metric {
         }
     }
 
-    /// Why a counter cannot be read by `sysinfo`; `None` means it is sampled.
-    pub fn unavailable(self) -> Option<&'static str> {
-        match self {
-            Self::PagesInput => Some("需要 Windows PDH：\\Memory\\Pages Input/sec"),
-            Self::DpcPct => Some("需要 Windows PDH：\\Processor(_Total)\\% DPC Time"),
-            Self::InterruptPct => Some("需要 Windows PDH：\\Processor(_Total)\\% Interrupt Time"),
-            Self::CpuPerfPct => Some("需要 Windows PDH：% Processor Performance"),
-            Self::DiskQueue => Some("需要 Windows PDH：\\PhysicalDisk(_Total)\\Current Disk Queue Length"),
-            Self::DiskTimePct => Some("需要 Windows PDH：\\PhysicalDisk(_Total)\\% Disk Time"),
-            Self::BusiestCorePerfPct => Some("需要 Windows PDH：每核心 % Processor Performance"),
-            Self::GpuPct => Some("需要 Windows PDH：\\GPU Engine(*)\\% Utilization Percentage"),
-            Self::CommitPct => Some("近似值：物理内存 + 交换区占用 ÷ 上限"),
-            Self::ProcessorQueue => Some("近似值：系统 1 分钟负载均值"),
-            _ => None,
+    /// Counters that only Windows PDH can provide exactly.
+    pub fn pdh_only(self) -> bool {
+        matches!(
+            self,
+            Self::PagesInput
+                | Self::DpcPct
+                | Self::InterruptPct
+                | Self::CpuPerfPct
+                | Self::DiskQueue
+                | Self::DiskTimePct
+                | Self::BusiestCorePerfPct
+                | Self::GpuPct
+        )
+    }
+
+    /// Exact source on this run, for tooltips and the JSON report.
+    pub fn source(self, pdh: bool) -> &'static str {
+        if self.pdh_only() {
+            if pdh {
+                "PDH 实时计数器"
+            } else {
+                "需要 Windows PDH（当前为 sysinfo 降级）"
+            }
+        } else if pdh {
+            match self {
+                Self::CommitPct => "PDH：\\Memory\\Committed Bytes ÷ Commit Limit",
+                Self::ProcessorQueue => "PDH：\\System\\Processor Queue Length",
+                Self::BusiestCorePct => "PDH：\\Processor Information(*)\\% Processor Time",
+                Self::CpuPct => "PDH：\\Processor(_Total)\\% Processor Time",
+                Self::AvailableMb => "PDH：\\Memory\\Available MBytes",
+                Self::PagefilePct => "PDH：\\Paging File(_Total)\\% Usage",
+                _ => "sysinfo 实时采样",
+            }
+        } else {
+            match self {
+                Self::CommitPct => "近似值：物理内存 + 交换区占用 ÷ 上限",
+                Self::ProcessorQueue => "近似值：系统 1 分钟负载均值",
+                _ => "sysinfo 实时采样",
+            }
+        }
+    }
+
+    /// Why this counter has no exact value on the current run.
+    pub fn unavailable(self, pdh: bool) -> Option<&'static str> {
+        if self.pdh_only() && !pdh {
+            Some(match self {
+                Self::PagesInput => "需要 Windows PDH：\\Memory\\Pages Input/sec",
+                Self::DpcPct => "需要 Windows PDH：\\Processor(_Total)\\% DPC Time",
+                Self::InterruptPct => "需要 Windows PDH：\\Processor(_Total)\\% Interrupt Time",
+                Self::CpuPerfPct => "需要 Windows PDH：% Processor Performance",
+                Self::DiskQueue => "需要 Windows PDH：\\PhysicalDisk(_Total)\\Current Disk Queue Length",
+                Self::DiskTimePct => "需要 Windows PDH：\\PhysicalDisk(_Total)\\% Disk Time",
+                Self::BusiestCorePerfPct => "需要 Windows PDH：每核心 % Processor Performance",
+                Self::GpuPct => "需要 Windows PDH：\\GPU Engine(*)\\% Utilization Percentage",
+                _ => "unavailable",
+            })
+        } else {
+            None
         }
     }
 
@@ -241,19 +285,9 @@ impl Metric {
         }
     }
 
-    /// Whether this counter has a real value in the current data source.
-    pub fn sampled(self) -> bool {
-        !matches!(
-            self,
-            Self::PagesInput
-                | Self::DpcPct
-                | Self::InterruptPct
-                | Self::CpuPerfPct
-                | Self::DiskQueue
-                | Self::DiskTimePct
-                | Self::BusiestCorePerfPct
-                | Self::GpuPct
-        )
+    /// Whether this counter has an exact value on the current run.
+    pub fn available(self, pdh: bool) -> bool {
+        !self.pdh_only() || pdh
     }
 }
 
@@ -264,6 +298,7 @@ pub struct DiagSample {
     values: [f32; Metric::COUNT],
     pub logical: u16,
     pub busiest_core: u8,
+    pub busiest_core_perf: f32,
 }
 
 impl Default for DiagSample {
@@ -273,6 +308,7 @@ impl Default for DiagSample {
             values: [f32::NAN; Metric::COUNT],
             logical: 0,
             busiest_core: u8::MAX,
+            busiest_core_perf: f32::NAN,
         }
     }
 }
@@ -298,7 +334,7 @@ impl DiagSample {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct Stat {
     pub count: u64,
     pub bad: u64,
@@ -307,6 +343,28 @@ pub struct Stat {
     pub max_at: Option<f32>,
     pub min: f32,
     pub min_at: Option<f32>,
+}
+
+impl Default for Stat {
+    fn default() -> Self {
+        Self {
+            count: 0,
+            bad: 0,
+            last_bad: None,
+            max: f32::NAN,
+            max_at: None,
+            min: f32::NAN,
+            min_at: None,
+        }
+    }
+}
+
+/// Current and peak use of one GPU engine, folded by engine type and adapter.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct EngineStat {
+    pub current: f32,
+    pub peak: f32,
+    pub peak_at: Option<f32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -324,15 +382,18 @@ pub struct Shared {
     pub latest: DiagSample,
     pub ring: VecDeque<DiagSample>,
     pub stats: [Stat; Metric::COUNT],
+    pub engines: HashMap<String, EngineStat>,
     pub marks: Vec<Mark>,
-    /// Counters the current data source cannot provide.
+    /// Counter paths that are absent on this machine, or reasons for a non-PDH downgrade.
     pub missing: Vec<&'static str>,
+    /// Windows PDH is providing the exact counters.
+    pub pdh: bool,
     pub interval_ms: u64,
     next_mark: u64,
 }
 
 impl Shared {
-    fn publish(&mut self, sample: DiagSample) {
+    fn publish(&mut self, sample: DiagSample, engines: Vec<(String, f32)>) {
         self.seq = self.seq.wrapping_add(1);
         for m in Metric::ALL {
             let Some(v) = sample.get(m) else { continue };
@@ -364,6 +425,14 @@ impl Shared {
                 mark.samples.push(sample);
             }
         }
+        for (name, value) in engines {
+            let stat = self.engines.entry(name).or_default();
+            stat.current = value;
+            if stat.peak_at.is_none_or(|_| value > stat.peak) {
+                stat.peak = value;
+                stat.peak_at = Some(sample.at);
+            }
+        }
         self.latest = sample;
         self.ring.push_back(sample);
     }
@@ -388,8 +457,11 @@ pub struct View {
     pub pct: [Option<f32>; Metric::COUNT],
     pub ring_secs: f32,
     pub spark: Vec<DiagSample>,
+    /// GPU engines sorted by current utilization, desc.
+    pub engines: Vec<(String, EngineStat)>,
     pub marks: Vec<Mark>,
     pub missing: Vec<&'static str>,
+    pub pdh: bool,
     pub started: bool,
     pub paused: bool,
 }
@@ -412,10 +484,12 @@ impl Sampler {
         let interval_ms = nearest_interval(interval_ms);
         let shared = Arc::new(Mutex::new(Shared {
             interval_ms,
+            // Until the sampler thread reports back, assume the downgrade; on Windows it
+            // replaces this with the paths of counters this machine actually lacks.
             missing: Metric::ALL
                 .into_iter()
-                .filter(|m| !m.sampled())
-                .map(|m| m.unavailable().unwrap_or("unknown"))
+                .filter(|m| !m.available(false))
+                .filter_map(|m| m.unavailable(false))
                 .collect(),
             ..Default::default()
         }));
@@ -480,6 +554,7 @@ impl Sampler {
         let mut g = self.shared.lock().unwrap_or_else(|e| e.into_inner());
         g.ring.clear();
         g.stats = [Stat::default(); Metric::COUNT];
+        g.engines.clear();
         g.marks.clear();
         g.latest = DiagSample::default();
         g.seq = g.seq.wrapping_add(1);
@@ -493,12 +568,15 @@ impl Sampler {
             latest: g.latest,
             stats: g.stats,
             marks: g.marks.clone(),
+            engines: g.engines.iter().map(|(k, e)| (k.clone(), *e)).collect(),
             missing: g.missing.clone(),
+            pdh: g.pdh,
             started: !g.ring.is_empty(),
             paused: false,
             ..Default::default()
         };
         v.spark = g.ring.iter().rev().take(240).rev().copied().collect();
+        v.engines.sort_by(|a, b| b.1.current.total_cmp(&a.1.current).then_with(|| a.0.cmp(&b.0)));
         if let (Some(first), Some(last)) = (g.ring.front(), g.ring.back()) {
             v.ring_secs = (last.at - first.at).max(0.0);
         }
@@ -545,6 +623,22 @@ fn run(shared: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>, rx: mpsc::Receiver<Cmd
         .or_else(|_| Networks::new())
         .expect("network list could not be initialized");
     let logical = system.cpus().len().max(1) as u16;
+
+    #[cfg(windows)]
+    let pdh = crate::core::pdh::Pdh::new();
+    #[cfg(windows)]
+    if let Some(ref query) = pdh {
+        use crate::core::pdh::COUNTERS;
+        let absent: Vec<&'static str> = COUNTERS
+            .iter()
+            .filter(|(key, _)| !query.has(key))
+            .map(|(_, path)| *path)
+            .collect();
+        if let Ok(mut guard) = shared.lock() {
+            guard.pdh = true;
+            guard.missing = absent;
+        }
+    }
 
     let start = Instant::now();
     let mut interval = Duration::from_millis(interval_ms);
@@ -617,6 +711,10 @@ fn run(shared: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>, rx: mpsc::Receiver<Cmd
 
         // The first rate readings of a fresh query can be wild; settle them before publishing.
         if warmup > 0 {
+            #[cfg(windows)]
+            if let Some(ref query) = pdh {
+                query.collect();
+            }
             warmup -= 1;
             next += interval;
             if next <= Instant::now() {
@@ -663,8 +761,79 @@ fn run(shared: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>, rx: mpsc::Receiver<Cmd
         sample.set(Metric::NetRx, Some(net_rx as f64));
         sample.set(Metric::NetTx, Some(net_tx as f64));
 
+        #[cfg(windows)]
+        let mut engines: Vec<(String, f32)> = Vec::new();
+        #[cfg(not(windows))]
+        let engines: Vec<(String, f32)> = Vec::new();
+
+        #[cfg(windows)]
+        if let Some(ref query) = pdh {
+            use crate::core::pdh as winpdh;
+            query.collect();
+
+            let commit = query.value("commit").unwrap_or(0.0);
+            let limit = query.value("commit_limit").unwrap_or(0.0);
+            if limit > 0.0 {
+                sample.set(Metric::CommitPct, Some(commit / limit * 100.0));
+            }
+            sample.set(Metric::PagefilePct, query.value("pagefile"));
+            sample.set(Metric::PagesInput, query.value("pages_input"));
+            sample.set(Metric::AvailableMb, query.value("available"));
+            sample.set(Metric::DpcPct, query.value("dpc"));
+            sample.set(Metric::InterruptPct, query.value("interrupt"));
+            sample.set(Metric::CpuPerfPct, query.value("cpu_perf"));
+            sample.set(Metric::CpuPct, query.value("cpu"));
+            sample.set(Metric::ProcessorQueue, query.value("processor_queue"));
+            sample.set(Metric::DiskQueue, query.value("disk_queue"));
+            sample.set(Metric::DiskTimePct, query.value("disk_time"));
+
+            // One saturated core must not be hidden by the machine-wide average. Only processor
+            // group 0 is considered, matching the core view on the System page.
+            let usages = query.array("cpu_each");
+            let perfs = query.array("cpu_perf_each");
+            let mut busiest: Option<(f32, u8, Option<f32>)> = None;
+            for (name, value) in &usages {
+                let Some(core) = winpdh::core_index(name) else { continue };
+                let pct = (*value as f32).clamp(0.0, 100.0);
+                let perf = perfs
+                    .iter()
+                    .find(|(n, _)| n == name)
+                    .map(|(_, value)| *value as f32)
+                    .filter(|value| value.is_finite());
+                if busiest.is_none_or(|(old, ..)| pct > old) {
+                    busiest = Some((pct, core, perf));
+                }
+            }
+            if let Some((pct, core, perf)) = busiest {
+                sample.busiest_core = core;
+                sample.busiest_core_perf = perf.unwrap_or(f32::NAN);
+                sample.set(Metric::BusiestCorePct, Some(pct as f64));
+                if pct >= 60.0 {
+                    sample.set(Metric::BusiestCorePerfPct, perf.map(f64::from));
+                }
+            }
+
+            // A process has one instance per GPU context; fold by adapter and engine type.
+            let mut folded: HashMap<String, f64> = HashMap::new();
+            for (name, value) in query.array("gpu_engine") {
+                if let Some((_, luid, engine)) = winpdh::parse_gpu_instance(&name) {
+                    *folded
+                        .entry(format!("{engine} · {}", winpdh::short_luid(&luid)))
+                        .or_default() += value;
+                }
+            }
+            engines = folded
+                .into_iter()
+                .map(|(name, value)| (name, value.min(100.0) as f32))
+                .collect();
+            sample.set(
+                Metric::GpuPct,
+                engines.iter().map(|(_, value)| *value).reduce(f32::max).map(f64::from),
+            );
+        }
+
         if let Ok(mut g) = shared.lock() {
-            g.publish(sample);
+            g.publish(sample, engines);
         }
         next += interval;
         if next <= Instant::now() {
@@ -739,11 +908,13 @@ pub fn busiest_at(mark: &Mark) -> Option<(u8, f32, Option<f32>)> {
     if s.busiest_core == u8::MAX {
         return None;
     }
-    Some((s.busiest_core, s.get(Metric::BusiestCorePct)?, None))
+    let perf = s.busiest_core_perf.is_finite().then_some(s.busiest_core_perf);
+    Some((s.busiest_core, s.get(Metric::BusiestCorePct)?, perf))
 }
 
 /// The JSON payload copied by "Copy report": enough to analyse a run without the app.
 pub fn report_json(view: &View) -> String {
+    let pdh = view.pdh;
     let metrics: Vec<serde_json::Value> = Metric::ALL
         .into_iter()
         .map(|m| {
@@ -752,8 +923,9 @@ pub fn report_json(view: &View) -> String {
             serde_json::json!({
                 "key": m.key(),
                 "label": m.label(),
-                "available": m.sampled(),
-                "unavailableReason": m.unavailable(),
+                "available": m.available(pdh),
+                "source": m.source(pdh),
+                "unavailableReason": m.unavailable(pdh),
                 "current": view.latest.get(m),
                 "worst": if worst.is_nan() { None } else { Some(worst) },
                 "pct": view.pct[m.index()],
@@ -795,15 +967,28 @@ pub fn report_json(view: &View) -> String {
             })
         })
         .collect();
+    let engines: Vec<serde_json::Value> = view
+        .engines
+        .iter()
+        .map(|(name, stat)| {
+            serde_json::json!({
+                "name": name,
+                "currentPct": stat.current,
+                "peakPct": stat.peak,
+                "peakAtSeconds": stat.peak_at,
+            })
+        })
+        .collect();
     serde_json::json!({
         "tool": "TMOP NSH diagnostics",
         "sampledEveryMs": view.interval_ms,
         "observedSeconds": view.latest.at,
         "ringSeconds": view.ring_secs,
         "logicalProcessors": view.latest.logical,
+        "dataSource": if pdh { "Windows PDH + sysinfo" } else { "sysinfo" },
         "unavailableCounters": view.missing,
         "metrics": metrics,
-        "gpuEngines": [],
+        "gpuEngines": engines,
         "marks": marks,
     })
     .to_string()

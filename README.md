@@ -11,12 +11,14 @@
   - A · 内存容量、B · 尖峰证据、C · I/O 吞吐三组指标表，每行含当前 / 最差 / P99（低优先指标为 P1）/ 超阈次数 / 趋势图，阈值与不可用原因在悬浮提示中；
   - 暂停 / 继续、清空统计、打标记、复制 JSON 报告、后台持续采样、使用说明；
   - 标记记录当前时刻前后 10 秒的样本，选中后可逐项对比标记前后的最差值与超阈次数；
-  - 占用最高进程（按 CPU / 内存 / 磁盘排序与筛选，点击跳转到进程页）与 GPU 引擎说明。
+  - 占用最高进程（按 CPU / 内存 / 磁盘排序与筛选，点击跳转到进程页）与逐 GPU 引擎当前 / 峰值占用。
 - **系统**：操作系统、内核、主机、用户、处理器、核心数、内存 / 交换空间、逻辑核心热力图、带表头的磁盘表（容量 / 可用 / 使用率 / 读写）与网络接口表（地址 / MAC / 速率 / 累计）。
 
-## 数据源与跨平台说明
+## 数据源与平台差异
 
-诊断页的计数器来自 `sysinfo`，因此 Windows / Linux / macOS 行为一致。TMOP 在 Windows 上通过 PDH 读取的 DPC 时间、中断时间、磁盘 / 处理器队列、每核心处理器性能与 GPU 引擎计数器，`sysinfo` 没有对应项；这些指标仍列在表中，但标记为「不可用 · 需 PDH」并在悬浮提示里给出原始计数器路径，绝不以估算值冒充真实采样。提交内存占比与处理器队列分别用「(物理内存 + 交换区) / 上限」和 1 分钟负载均值近似，同样有说明。
+Windows 上诊断页叠加 PDH 实时计数器：`\Memory\Committed Bytes ÷ Commit Limit`、`\Memory\Pages Input/sec`、`\Processor(_Total)\% DPC Time` / `% Interrupt Time`、`\Processor Information(*)\% Processor Time` 与 `% Processor Performance`、`\System\Processor Queue Length`、`\PhysicalDisk(_Total)\Current Disk Queue Length` / `% Disk Time`、`\GPU Engine(*)\Utilization Percentage`。磁盘与网络吞吐仍来自 `sysinfo`。摘要卡显示「PDH 真值」，GPU 引擎卡按适配器与引擎类型折叠后列出当前 / 峰值，JSON 报告带上数据源、计数器路径和逐引擎数据。
+
+Linux / macOS 没有 PDH：采样器继续用 `sysinfo`，上述 PDH 专有指标仍列在表里但显示「不可用 · 需 PDH」，悬浮提示给出原始计数器路径，绝不以估算值冒充真实采样。提交内存占比在这两个平台用「(物理内存 + 交换区) / 上限」近似，处理器队列用 1 分钟负载均值近似，均明确标注。本机缺失的 PDH 计数器会列在报告的 `unavailableCounters` 中，不会静默按 0 处理。
 
 ## 架构
 
@@ -25,6 +27,7 @@ src/
   core/                 纯数据层（无 UI 依赖）
     sampler.rs          2 秒系统采样线程
     fast_diag.rs        100-2000 ms 快速诊断采样器、环形样本、P99/P1、标记窗口、JSON 报告
+    pdh.rs              Windows PDH 计数器封装（仅 Windows 编译）
     diagnostics.rs      概览/系统页使用的滚动统计
     model.rs            数据模型
     processes.rs        进程操作
@@ -55,6 +58,7 @@ cargo run --release
 
 - Native Shell 0.9（winit + 软件渲染）
 - sysinfo 0.40
+- windows 0.62（仅 Windows，PDH 计数器）
 - serde_json（诊断报告）
 - chrono（时间显示）
 

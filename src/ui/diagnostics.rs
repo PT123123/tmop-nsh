@@ -2,8 +2,8 @@
 //!
 //! A dedicated sampler runs at 100–2000 ms while this page is open, keeps the worst and P99 of
 //! every counter, and can drop marks whose 10 s before and after are preserved for analysis.
-//! Counters that only exist in Windows PDH are shown with an explicit "unavailable" note; the
-//! values that `sysinfo` provides are real, not estimates.
+//! On Windows the PDH counters give exact commit, DPC, interrupt, queue, per-core and GPU engine
+//! values. Off Windows those counters stay in the table with an explicit "unavailable" note.
 
 use super::state::{ProcRow, Ui};
 use super::theme as t;
@@ -69,7 +69,7 @@ pub fn page(ui: Ui) -> impl IntoElement {
                     .flex_wrap()
                     .gap_3()
                     .child(consumers_card(ui.clone()))
-                    .child(engines_note()),
+                    .child(engines_card(ui.clone())),
             )
             .child(marks_card(ui.clone()))
             .child({
@@ -145,7 +145,8 @@ fn verdict(ui: &Ui) -> (i32, String, u32, String) {
             "未发现瓶颈信号".to_owned()
         };
         let detail = format!(
-            "每 {} · {} 个样本 · 覆盖 {:.0} s · 标记 {} 个",
+            "{} · 每 {} · {} 样本 · {:.0}s · 标记 {}",
+            if view.pdh { "PDH 真值" } else { "sysinfo" },
             super::state::interval_text(view.interval_ms),
             view.latest.at as u64,
             view.ring_secs,
@@ -253,7 +254,7 @@ fn live_cell(ui: Ui, label: &'static str, metric: Metric, color: u32) -> View {
 }
 
 fn metric_text(ui: &Ui, metric: Metric, worst: bool) -> String {
-    if !metric.sampled() {
+    if !ui.fast.with(|view| metric.available(view.pdh)) {
         return "—".to_owned();
     }
     ui.fast.with(|view| {
@@ -417,11 +418,12 @@ fn metric_row(ui: Ui, metric: Metric) -> impl IntoElement {
     let stripe_ui = ui.clone();
     let pct_ui = ui.clone();
     let hits_ui = ui.clone();
-    let available = metric.sampled();
+    let pdh = ui.fast.with(|view| view.pdh);
+    let available = metric.available(pdh);
     let tooltip = format!(
         "信号条件：{}. {}",
         metric.threshold_text(),
-        metric.unavailable().unwrap_or("sysinfo 实时采样")
+        metric.source(pdh)
     );
     view()
         .flex_row()
@@ -506,7 +508,7 @@ fn num_cell(ui: Ui, metric: Metric, worst: bool, color: u32) -> impl IntoElement
 }
 
 fn pct_text(ui: &Ui, metric: Metric) -> String {
-    if !metric.sampled() {
+    if !ui.fast.with(|view| metric.available(view.pdh)) {
         return "—".to_owned();
     }
     ui.fast.with(|view| {
@@ -517,7 +519,7 @@ fn pct_text(ui: &Ui, metric: Metric) -> String {
 }
 
 fn stripe_color(ui: &Ui, metric: Metric) -> u32 {
-    if !metric.sampled() {
+    if !ui.fast.with(|view| metric.available(view.pdh)) {
         return t::DIM;
     }
     ui.fast.with(|view| {
@@ -652,8 +654,13 @@ fn consumer_row(ui: Ui, row: ReadSignal<ProcRow>, index: ReadSignal<usize>) -> i
         )
 }
 
-/// `sysinfo` has no per-engine GPU counter; say so instead of showing an empty table.
-fn engines_note() -> View {
+/// PDH gives one value per GPU engine instance; fold by adapter/engine type and show the busiest
+/// eight. Without PDH, say so instead of showing an empty table.
+fn engines_card(ui: Ui) -> View {
+    let table_cond = ui.clone();
+    let note_cond = ui.clone();
+    let table_ui = ui.clone();
+    let note_ui = ui;
     card()
         .p_4()
         .w(px(260.0))
@@ -661,15 +668,120 @@ fn engines_note() -> View {
         .flex_col()
         .gap_2()
         .child(section("GPU 引擎", "按引擎，而非总量"))
+        .child(when(
+            move || table_cond.fast.with(|view| view.pdh && !view.engines.is_empty()),
+            move || engine_table(table_ui.clone()),
+        ))
+        .child(when(
+            move || !note_cond.fast.with(|view| view.pdh && !view.engines.is_empty()),
+            move || engine_note(note_ui.clone()),
+        ))
+}
+
+fn engine_table(ui: Ui) -> View {
+    view()
+        .flex_col()
+        .gap_1()
         .child(
-            text("当前数据源为 sysinfo：没有 \\GPU Engine(*)\\Utilization Percentage 计数器。")
-                .text_size(px(11.0))
-                .text_color(rgb(t::MUTED)),
+            view()
+                .flex_row()
+                .gap_2()
+                .child(
+                    text("引擎")
+                        .flex_1()
+                        .text_size(px(9.0))
+                        .text_color(rgb(t::DIM)),
+                )
+                .child(
+                    text("当前")
+                        .w(px(42.0))
+                        .text_size(px(9.0))
+                        .text_color(rgb(t::DIM))
+                        .text_right(),
+                )
+                .child(
+                    text("峰值")
+                        .w(px(42.0))
+                        .text_size(px(9.0))
+                        .text_color(rgb(t::DIM))
+                        .text_right(),
+                ),
+        )
+        .children((0..8).map(move |index| engine_row(ui.clone(), index)))
+}
+
+fn engine_row(ui: Ui, index: usize) -> View {
+    let name_ui = ui.clone();
+    let current_ui = ui.clone();
+    let peak_ui = ui;
+    view()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .py_1()
+        .border_b_1()
+        .border_color(rgba(t::alpha(t::BORDER, 0x55)))
+        .child(
+            text(move || {
+                name_ui
+                    .fast
+                    .with(|view| view.engines.get(index).map(|(name, _)| name.clone()).unwrap_or_default())
+            })
+            .flex_1()
+            .min_w(px(70.0))
+            .text_size(px(10.0))
+            .truncate(),
         )
         .child(
-            text("如需逐引擎占用，请使用 Windows 版 TMOP（PDH）。")
-                .text_size(px(10.0))
-                .text_color(rgb(t::DIM)),
+            text(move || {
+                current_ui
+                    .fast
+                    .with(|view| view.engines.get(index).map(|(_, stat)| format!("{:.0}%", stat.current)).unwrap_or_default())
+            })
+            .w(px(42.0))
+            .text_size(px(10.0))
+            .text_color(rgb(t::ACCENT))
+            .text_right(),
+        )
+        .child(
+            text(move || {
+                peak_ui
+                    .fast
+                    .with(|view| view.engines.get(index).map(|(_, stat)| format!("{:.0}%", stat.peak)).unwrap_or_default())
+            })
+            .w(px(42.0))
+            .text_size(px(10.0))
+            .text_color(rgb(t::MUTED))
+            .text_right(),
+        )
+}
+
+fn engine_note(ui: Ui) -> View {
+    let hint_ui = ui.clone();
+    view()
+        .flex_col()
+        .gap_2()
+        .child(
+            text(move || {
+                if ui.fast.with(|view| view.pdh) {
+                    "PDH 已连接，但本机没有 GPU Engine 计数器，或当前没有活动引擎。".to_owned()
+                } else {
+                    "当前数据源为 sysinfo：没有 \\GPU Engine(*)\\Utilization Percentage 计数器。".to_owned()
+                }
+            })
+            .text_size(px(11.0))
+            .text_color(rgb(t::MUTED)),
+        )
+        .child(
+            text(move || {
+                if hint_ui.fast.with(|view| view.pdh) {
+                    String::new()
+                } else {
+                    "如需逐引擎占用，请使用 Windows 版 TMOP（PDH）。".to_owned()
+                }
+            })
+            .text_size(px(10.0))
+            .text_color(rgb(t::DIM)),
         )
 }
 
@@ -826,7 +938,7 @@ fn mark_detail_row(row: ReadSignal<fast_diag::MarkRow>) -> impl IntoElement {
                 .min_w(px(90.0))
                 .text_size(px(11.0))
                 .text_color(move || {
-                    if row.with(|row| row.metric.sampled()) {
+                    if row.with(|row| row.before.is_some() || row.worst.is_some()) {
                         rgb(t::TEXT)
                     } else {
                         rgb(t::DIM)
@@ -889,11 +1001,11 @@ fn guide(ui: Ui) -> View {
         ))
         .child(guide_line(
             "B · 尖峰证据",
-            "单核跑满说明单线程瓶颈；DPC / 中断偏高通常是驱动；磁盘队列与忙碌时间说明存储是瓶颈。标为「不可用」的项需要 Windows PDH 计数器。",
+            "单核跑满说明单线程瓶颈；DPC / 中断偏高通常是驱动；磁盘队列与忙碌时间说明存储是瓶颈。Windows 上这些值来自 PDH 实时计数器，其他平台会标为不可用。",
         ))
         .child(guide_line(
             "C · I/O 吞吐",
-            "磁盘与网络的实时速率，由 sysinfo 提供，所有平台一致。",
+            "磁盘与网络的实时速率由 sysinfo 提供；Windows 上其余计数器由 PDH 补齐。",
         ))
         .child(guide_line(
             "标记",

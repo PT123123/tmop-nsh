@@ -151,15 +151,7 @@ fn metric_card(
 }
 
 fn cores_card(ui: Ui) -> View {
-    let count_ui = ui.clone();
-    let count = count_ui.data.with(|data| {
-        let from_snapshot = data.snap.per_core.len();
-        if from_snapshot > 0 {
-            from_snapshot
-        } else {
-            data.details.logical_cores
-        }
-    });
+    let items_ui = ui;
     card()
         .p_4()
         .flex_col()
@@ -170,13 +162,24 @@ fn cores_card(ui: Ui) -> View {
                 .flex_row()
                 .flex_wrap()
                 .gap_2()
-                .children((0..count).map(|index| core_cell(ui.clone(), index))),
+                .child(each(
+                    move || {
+                        items_ui.data.with(|data| {
+                            data.snap
+                                .per_core
+                                .iter()
+                                .copied()
+                                .enumerate()
+                                .collect::<Vec<(usize, f32)>>()
+                        })
+                    },
+                    |(index, _)| *index,
+                    |item, _index| core_cell(item),
+                )),
         )
 }
 
-fn core_cell(ui: Ui, index: usize) -> View {
-    let value_ui = ui.clone();
-    let bar_ui = ui;
+fn core_cell(item: ReadSignal<(usize, f32)>) -> View {
     view()
         .w(px(86.0))
         .min_w(px(70.0))
@@ -191,27 +194,18 @@ fn core_cell(ui: Ui, index: usize) -> View {
                 .items_center()
                 .justify_between()
                 .child(
-                    text(format!("核心 {}", index + 1))
+                    text(move || item.with(|(index, _)| format!("核心 {}", index + 1)))
                         .text_size(px(9.0))
                         .text_color(rgb(t::DIM)),
                 )
                 .child(
-                    text(move || {
-                        value_ui.data.with(|data| match data.snap.per_core.get(index) {
-                            Some(usage) => format!("{usage:.0}%"),
-                            None => "-".to_owned(),
-                        })
-                    })
-                    .text_size(px(10.0))
-                    .text_color(rgb(t::MUTED)),
+                    text(move || item.with(|(_, usage)| format!("{usage:.0}%")))
+                        .text_size(px(10.0))
+                        .text_color(rgb(t::MUTED)),
                 ),
         )
         .child(bar(
-            move || {
-                bar_ui.data.with(|data| {
-                    data.snap.per_core.get(index).copied().unwrap_or(0.0) / 100.0
-                })
-            },
+            move || item.with(|(_, usage)| usage / 100.0),
             t::ACCENT,
         ))
 }
