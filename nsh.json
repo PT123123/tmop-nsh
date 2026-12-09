@@ -1,7 +1,7 @@
 {
   "name": "TMOP NSH",
   "id": "com.pt123.tmop",
-  "version": "0.4.4",
+  "version": "0.5.0",
   "build": 1,
   "appearance": "dark",
   "theme": "theme.json",

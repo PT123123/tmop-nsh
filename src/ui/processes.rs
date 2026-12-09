@@ -3,6 +3,7 @@
 use super::state::{ProcRow, Ui};
 use super::theme as t;
 use super::widgets::{action_button, bar, chip};
+use crate::core::format as fmt;
 use nsh_core::prelude::*;
 
 pub fn page(ui: Ui) -> impl IntoElement {
@@ -86,6 +87,10 @@ fn toolbar(ui: Ui) -> View {
             let ui = ui.clone();
             move || sort_by(&ui, 2)
         }))
+        .child(chip("私有", move || sort.get() == 7, {
+            let ui = ui.clone();
+            move || sort_by(&ui, 7)
+        }))
         .child(chip("名称", move || sort.get() == 3, {
             let ui = ui.clone();
             move || sort_by(&ui, 3)
@@ -118,7 +123,8 @@ fn header_row() -> View {
         .child(head("状态", Some(50.0)))
         .child(head("CPU", Some(72.0)))
         .child(head("占用条", Some(84.0)))
-        .child(head("内存", Some(82.0)))
+        .child(head(fmt::WORKING_SET_LABEL, Some(82.0)))
+        .child(head(fmt::PRIVATE_MEMORY_LABEL, Some(82.0)))
         .child(head("磁盘", Some(86.0)))
 }
 
@@ -146,6 +152,7 @@ fn proc_row(ui: Ui, index: usize) -> View {
     let cpu_ui = ui.clone();
     let cpu_bar_ui = ui.clone();
     let mem_ui = ui.clone();
+    let private_ui = ui.clone();
     let disk_ui = ui.clone();
     let press_ui = ui;
     view()
@@ -220,6 +227,13 @@ fn proc_row(ui: Ui, index: usize) -> View {
             |row| row.mem_text.clone(),
             82.0,
             t::PURPLE,
+        ))
+        .child(cell(
+            private_ui,
+            index,
+            |row| row.private_text.clone(),
+            82.0,
+            t::CYAN,
         ))
         .child(cell(
             disk_ui,

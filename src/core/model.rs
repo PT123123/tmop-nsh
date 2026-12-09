@@ -86,7 +86,11 @@ pub struct ProcessInfo {
     pub name: String,
     /// Percentage of the whole machine (all logical cores).
     pub cpu_pct: f32,
+    /// Resident memory: the working set on Windows, the RSS elsewhere.
     pub memory: u64,
+    /// Memory the process keeps to itself: the private commit on Windows
+    /// (`PrivateUsage`), the virtual size elsewhere.
+    pub private_memory: u64,
     pub disk_read_bps: f64,
     pub disk_write_bps: f64,
     pub state: ProcState,

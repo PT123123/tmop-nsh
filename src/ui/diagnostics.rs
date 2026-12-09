@@ -9,6 +9,7 @@ use super::state::{ProcRow, Ui};
 use super::theme as t;
 use super::widgets::{action_button, card, chip, fast_spark, section};
 use crate::core::fast_diag::{self, Metric, View as FastView};
+use crate::core::format as fmt;
 use nsh_core::element::input;
 use nsh_core::prelude::*;
 
@@ -49,18 +50,14 @@ pub fn page(ui: Ui) -> impl IntoElement {
                         "A · 内存容量",
                         "提交 / 交换 / 可用",
                         &fast_diag::Metric::MEMORY,
+                        None,
                     ))
                     .child(metric_table(
                         ui.clone(),
                         "B · 尖峰证据",
                         "单核 / 等待 / 驱动 / GPU",
                         &fast_diag::Metric::SPIKE,
-                    ))
-                    .child(metric_table(
-                        ui.clone(),
-                        "C · I/O 吞吐",
-                        "sysinfo 原生计数器",
-                        &fast_diag::Metric::THROUGHPUT,
+                        None,
                     )),
             )
             .child(
@@ -68,10 +65,17 @@ pub fn page(ui: Ui) -> impl IntoElement {
                     .flex_row()
                     .flex_wrap()
                     .gap_2()
-                    .child(consumers_card(ui.clone()))
+                    .child(metric_table(
+                        ui.clone(),
+                        "C · I/O 吞吐",
+                        "sysinfo 原生计数器",
+                        &fast_diag::Metric::THROUGHPUT,
+                        Some("磁盘与网络的速率由 sysinfo 提供；Windows 上其余计数器由 PDH 补齐。"),
+                    ))
                     .child(engines_card(ui.clone()))
                     .child(marks_card(ui.clone())),
             )
+            .child(consumers_card(ui.clone()))
             .child({
                 let condition_ui = ui.clone();
                 let content_ui = ui.clone();
@@ -367,17 +371,44 @@ fn status_text(ui: &Ui) -> String {
     )
 }
 
+/// Column widths of the metric tables. They are narrow enough for two tables to
+/// sit side by side, and the trend column takes whatever room is left, so a
+/// table never spills out of its card nor leaves a gap between its name and its
+/// numbers.
+const METRIC_NAME_W: f32 = 104.0;
+const METRIC_NAME_MIN_W: f32 = 68.0;
+const METRIC_NUM_W: f32 = 56.0;
+const METRIC_PCT_W: f32 = 56.0;
+const METRIC_HITS_W: f32 = 30.0;
+const METRIC_TREND_W: f32 = 60.0;
+
 /// One of the counter tables. Every row carries its threshold in a tooltip, like TMOP does.
-fn metric_table(ui: Ui, title: &'static str, hint: &'static str, metrics: &[Metric]) -> View {
+fn metric_table(
+    ui: Ui,
+    title: &'static str,
+    hint: &'static str,
+    metrics: &[Metric],
+    footnote: Option<&'static str>,
+) -> View {
     card()
         .p_3()
         .flex_1()
-        .min_w(px(300.0))
+        .min_w(px(360.0))
+        .overflow_hidden()
         .flex_col()
         .gap_1()
         .child(section(title, hint))
         .child(metric_header())
         .children(metrics.iter().copied().map(|metric| metric_row(ui.clone(), metric)))
+        .child(when(
+            move || footnote.is_some(),
+            move || {
+                text(footnote.unwrap_or_default())
+                    .text_size(px(9.0))
+                    .text_color(rgb(t::DIM))
+                    .mt_1()
+            },
+        ))
 }
 
 fn metric_header() -> View {
@@ -390,28 +421,30 @@ fn metric_header() -> View {
         .border_color(rgb(t::BORDER_SOFT))
         .child(
             text("指标")
-                .flex_1()
-                .min_w(px(82.0))
+                .w(px(METRIC_NAME_W))
+                .min_w(px(METRIC_NAME_MIN_W))
+                .flex_shrink(1.0)
                 .text_size(px(10.0))
-                .text_color(rgb(t::DIM)),
+                .text_color(rgb(t::DIM))
+                .truncate(),
         )
-        .child(num_head("当前"))
-        .child(num_head("最差"))
-        .child(num_head("P99/P1"))
-        .child(num_head("超阈"))
+        .child(num_head("当前", METRIC_NUM_W))
+        .child(num_head("最差", METRIC_NUM_W))
+        .child(num_head("P99/P1", METRIC_PCT_W))
+        .child(num_head("超阈", METRIC_HITS_W))
         .child(
             text("趋势")
-                .w(px(90.0))
-                .flex_shrink_0()
+                .flex_1()
+                .min_w(px(METRIC_TREND_W))
                 .text_size(px(10.0))
                 .text_color(rgb(t::DIM))
                 .text_right(),
         )
 }
 
-fn num_head(label: &'static str) -> impl IntoElement {
+fn num_head(label: &'static str, width: f32) -> impl IntoElement {
     text(label)
-        .w(px(58.0))
+        .w(px(width))
         .flex_shrink_0()
         .text_size(px(10.0))
         .text_color(rgb(t::DIM))
@@ -447,8 +480,9 @@ fn metric_row(ui: Ui, metric: Metric) -> impl IntoElement {
         )
         .child(
             view()
-                .flex_1()
-                .min_w(px(82.0))
+                .w(px(METRIC_NAME_W))
+                .min_w(px(METRIC_NAME_MIN_W))
+                .flex_shrink(1.0)
                 .flex_col()
                 .child(
                     text(metric.label())
@@ -457,7 +491,8 @@ fn metric_row(ui: Ui, metric: Metric) -> impl IntoElement {
                             rgb(t::TEXT)
                         } else {
                             rgb(t::DIM)
-                        }),
+                        })
+                        .truncate(),
                 )
                 .child(
                     text(if available {
@@ -474,26 +509,27 @@ fn metric_row(ui: Ui, metric: Metric) -> impl IntoElement {
         .child(num_cell(ui.clone(), metric, true, t::MUTED))
         .child(
             text(move || pct_text(&pct_ui, metric))
-                .w(px(58.0))
+                .w(px(METRIC_PCT_W))
                 .flex_shrink_0()
                 .text_size(px(10.0))
                 .text_color(rgb(t::MUTED))
-                .text_right(),
+                .text_right()
+                .truncate(),
         )
         .child(
             text(move || hits(&hits_ui, metric))
-                .w(px(58.0))
+                .w(px(METRIC_HITS_W))
                 .flex_shrink_0()
                 .text_size(px(10.0))
                 .text_color(rgb(t::ORANGE))
                 .text_right(),
         )
         .child(if available {
-            fast_spark(ui, metric, t::ACCENT, 90.0).into_element()
+            fast_spark(ui, metric, t::ACCENT).into_element()
         } else {
             text("—")
-                .w(px(90.0))
-                .flex_shrink_0()
+                .flex_1()
+                .min_w(px(METRIC_TREND_W))
                 .text_size(px(10.0))
                 .text_color(rgb(t::DIM))
                 .text_right()
@@ -503,7 +539,7 @@ fn metric_row(ui: Ui, metric: Metric) -> impl IntoElement {
 
 fn num_cell(ui: Ui, metric: Metric, worst: bool, color: u32) -> impl IntoElement {
     text(move || metric_text(&ui, metric, worst))
-        .w(px(58.0))
+        .w(px(METRIC_NUM_W))
         .flex_shrink_0()
         .text_size(px(10.0))
         .text_color(rgb(color))
@@ -542,13 +578,27 @@ fn stripe_color(ui: &Ui, metric: Metric) -> u32 {
     })
 }
 
+/// Column widths of the consumer table. The process name takes the slack and
+/// carries the executable path under it, so a wide card shows more instead of
+/// showing air.
+const PROC_INDEX_W: f32 = 20.0;
+const PROC_NAME_W: f32 = 132.0;
+const PROC_NAME_MIN_W: f32 = 96.0;
+const PROC_PID_W: f32 = 52.0;
+const PROC_STATE_W: f32 = 46.0;
+const PROC_CPU_W: f32 = 54.0;
+const PROC_MEM_W: f32 = 72.0;
+const PROC_PRIVATE_W: f32 = 72.0;
+const PROC_DISK_W: f32 = 72.0;
+const PROC_TIME_W: f32 = 64.0;
+
 /// The eight processes using the most CPU / memory / disk, with its own sort and filter.
 fn consumers_card(ui: Ui) -> View {
     let filter_signal = ui.consumer_filter;
     card()
         .p_3()
         .flex_1()
-        .min_w(px(340.0))
+        .min_w(px(600.0))
         .flex_col()
         .gap_2()
         .child(section("占用最高", "可与进程页联动"))
@@ -556,12 +606,15 @@ fn consumers_card(ui: Ui) -> View {
             view()
                 .flex_row()
                 .flex_wrap()
+                .items_center()
                 .gap_2()
                 .children([
                     sort_chip(ui.clone(), "CPU", 0),
                     sort_chip(ui.clone(), "内存", 1),
+                    sort_chip(ui.clone(), "私有", 3),
                     sort_chip(ui.clone(), "磁盘", 2),
                 ])
+                .child(view().flex_1())
                 .child(
                     input()
                         .value(move || filter_signal.get())
@@ -579,6 +632,7 @@ fn consumers_card(ui: Ui) -> View {
                         }),
                 ),
         )
+        .child(consumer_header())
         .child(each(
             move || ui.consumers.with(|rows| rows.clone()),
             |row: &ProcRow| row.pid,
@@ -586,6 +640,57 @@ fn consumers_card(ui: Ui) -> View {
                 consumer_row(ui.clone(), row, index)
             },
         ))
+}
+
+fn consumer_header() -> View {
+    view()
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .py_1()
+        .border_b_1()
+        .border_color(rgb(t::BORDER_SOFT))
+        .child(
+            text("进程")
+                .w(px(PROC_NAME_W))
+                .min_w(px(PROC_NAME_MIN_W))
+                .flex_grow(1.0)
+                .flex_shrink(1.0)
+                .text_size(px(10.0))
+                .text_color(rgb(t::DIM)),
+        )
+        .child(head_cell("PID", PROC_PID_W))
+        .child(head_cell("状态", PROC_STATE_W))
+        .child(head_cell("CPU", PROC_CPU_W))
+        .child(
+            text(fmt::WORKING_SET_LABEL)
+                .w(px(PROC_MEM_W))
+                .flex_shrink_0()
+                .text_size(px(10.0))
+                .text_color(rgb(t::DIM))
+                .text_right()
+                .tooltip(text(fmt::memory_hint()).text_size(px(10.0))),
+        )
+        .child(
+            text(fmt::PRIVATE_MEMORY_LABEL)
+                .w(px(PROC_PRIVATE_W))
+                .flex_shrink_0()
+                .text_size(px(10.0))
+                .text_color(rgb(t::DIM))
+                .text_right()
+                .tooltip(text(fmt::memory_hint()).text_size(px(10.0))),
+        )
+        .child(head_cell("磁盘", PROC_DISK_W))
+        .child(head_cell("运行时长", PROC_TIME_W))
+}
+
+fn head_cell(label: &'static str, width: f32) -> impl IntoElement {
+    text(label)
+        .w(px(width))
+        .flex_shrink_0()
+        .text_size(px(10.0))
+        .text_color(rgb(t::DIM))
+        .text_right()
 }
 
 fn sort_chip(ui: Ui, label: &'static str, sort: u8) -> View {
@@ -611,7 +716,7 @@ fn consumer_row(ui: Ui, row: ReadSignal<ProcRow>, index: ReadSignal<usize>) -> i
     view()
         .flex_row()
         .items_center()
-        .gap_2()
+        .gap_1()
         .py_1()
         .border_b_1()
         .border_color(rgba(t::alpha(t::BORDER, 0x55)))
@@ -623,38 +728,86 @@ fn consumer_row(ui: Ui, row: ReadSignal<ProcRow>, index: ReadSignal<usize>) -> i
         })
         .child(
             text(move || format!("{:>2}", index.get() + 1))
-                .w(px(20.0))
+                .w(px(PROC_INDEX_W))
+                .flex_shrink_0()
                 .text_size(px(10.0))
                 .text_color(rgb(t::DIM)),
         )
         .child(
-            text(move || row.with(|row| row.name.clone()))
-                .flex_1()
-                .min_w(px(80.0))
-                .text_size(px(11.0))
-                .truncate(),
+            view()
+                .w(px(PROC_NAME_W))
+                .min_w(px(PROC_NAME_MIN_W))
+                .flex_grow(1.0)
+                .flex_shrink(1.0)
+                .flex_col()
+                .child(
+                    text(move || row.with(|row| row.name.clone()))
+                        .text_size(px(11.0))
+                        .truncate(),
+                )
+                .child(
+                    text(move || row.with(|row| row.exe.clone()))
+                        .text_size(px(9.0))
+                        .text_color(rgb(t::DIM))
+                        .truncate(),
+                ),
+        )
+        .child(
+            text(move || row.with(|row| row.pid.to_string()))
+                .w(px(PROC_PID_W))
+                .flex_shrink_0()
+                .text_size(px(10.0))
+                .text_color(rgb(t::DIM))
+                .text_right(),
+        )
+        .child(
+            text(move || row.with(|row| row.state.clone()))
+                .w(px(PROC_STATE_W))
+                .flex_shrink_0()
+                .text_size(px(10.0))
+                .text_color(rgb(t::MUTED))
+                .text_right(),
         )
         .child(
             text(move || row.with(|row| row.cpu_text.clone()))
-                .w(px(62.0))
+                .w(px(PROC_CPU_W))
+                .flex_shrink_0()
                 .text_size(px(10.0))
                 .text_color(rgb(t::ACCENT))
                 .text_right(),
         )
         .child(
             text(move || row.with(|row| row.mem_text.clone()))
-                .w(px(66.0))
+                .w(px(PROC_MEM_W))
+                .flex_shrink_0()
                 .text_size(px(10.0))
                 .text_color(rgb(t::PURPLE))
                 .text_right(),
         )
         .child(
+            text(move || row.with(|row| row.private_text.clone()))
+                .w(px(PROC_PRIVATE_W))
+                .flex_shrink_0()
+                .text_size(px(10.0))
+                .text_color(rgb(t::CYAN))
+                .text_right(),
+        )
+        .child(
             text(move || row.with(|row| row.disk_text.clone()))
-                .w(px(72.0))
+                .w(px(PROC_DISK_W))
+                .flex_shrink_0()
                 .text_size(px(10.0))
                 .text_color(rgb(t::ORANGE))
                 .text_right()
                 .truncate(),
+        )
+        .child(
+            text(move || row.with(|row| row.run_time.clone()))
+                .w(px(PROC_TIME_W))
+                .flex_shrink_0()
+                .text_size(px(10.0))
+                .text_color(rgb(t::MUTED))
+                .text_right(),
         )
 }
 

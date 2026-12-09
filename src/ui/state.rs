@@ -284,6 +284,8 @@ pub struct ProcRow {
     pub cpu_text: String,
     pub mem: u64,
     pub mem_text: String,
+    pub private_mem: u64,
+    pub private_text: String,
     pub disk: f64,
     pub disk_text: String,
     pub run_time: String,
@@ -302,6 +304,8 @@ pub struct Ui {
     pub mark_rows: Memo<Vec<fast_diag::MarkRow>>,
     /// Top consumers for the diagnostics page, sorted by its own controls.
     pub consumers: Memo<Vec<ProcRow>>,
+    /// Top consumers for the overview page, sorted by its own controls.
+    pub top: Memo<Vec<ProcRow>>,
 }
 
 impl std::ops::Deref for Ui {
@@ -333,11 +337,14 @@ impl Ui {
         });
         let consumer_source = base.clone();
         let consumers = computed(move || build_consumers(&consumer_source));
+        let top_source = base.clone();
+        let top = computed(move || build_top(&top_source));
         Self {
             base,
             rows,
             mark_rows,
             consumers,
+            top,
         }
     }
 }
@@ -380,6 +387,7 @@ fn build_rows(base: &Base) -> Vec<ProcRow> {
             4 => a.pid.cmp(&b.pid),
             5 => a.user.cmp(&b.user),
             6 => a.state.cmp(&b.state),
+            7 => b.private_mem.cmp(&a.private_mem),
             _ => b
                 .cpu
                 .partial_cmp(&a.cpu)
@@ -416,11 +424,31 @@ fn build_consumers(base: &Base) -> Vec<ProcRow> {
         let order = match sort {
             1 => b.mem.cmp(&a.mem),
             2 => b.disk.partial_cmp(&a.disk).unwrap_or(std::cmp::Ordering::Equal),
+            3 => b.private_mem.cmp(&a.private_mem),
             _ => b.cpu.partial_cmp(&a.cpu).unwrap_or(std::cmp::Ordering::Equal),
         };
         if asc { order.reverse() } else { order }
     });
     rows.truncate(8);
+    rows
+}
+
+/// Top consumers on the overview page: sorted by its own column, five rows only.
+fn build_top(base: &Base) -> Vec<ProcRow> {
+    let sort = base.top_sort.get();
+    let mut rows: Vec<ProcRow> = base
+        .data
+        .with(|data| data.procs.iter().map(row_of).collect());
+    rows.sort_by(|a, b| {
+        let order = match sort {
+            1 => b.mem.cmp(&a.mem),
+            2 => b.disk.partial_cmp(&a.disk).unwrap_or(std::cmp::Ordering::Equal),
+            3 => b.private_mem.cmp(&a.private_mem),
+            _ => b.cpu.partial_cmp(&a.cpu).unwrap_or(std::cmp::Ordering::Equal),
+        };
+        order
+    });
+    rows.truncate(5);
     rows
 }
 
@@ -443,6 +471,8 @@ fn row_of(process: &ProcessInfo) -> ProcRow {
         cpu_text: fmt::percent(process.cpu_pct),
         mem: process.memory,
         mem_text: fmt::bytes(process.memory),
+        private_mem: process.private_memory,
+        private_text: fmt::bytes(process.private_memory),
         disk: process.disk_bps(),
         disk_text: fmt::bytes_rate(process.disk_bps()),
         run_time: fmt::duration(process.run_time),

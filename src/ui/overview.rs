@@ -1,6 +1,6 @@
 //! The overview page: live cards, per-core heat, health and top processes.
 
-use super::state::{Ui, UiData};
+use super::state::{ProcRow, Ui, UiData};
 use super::theme as t;
 use super::widgets::{bar, card, chip, section, spark, stat};
 use crate::core::format as fmt;
@@ -327,47 +327,70 @@ fn health_pill(
         )
 }
 
+/// Column widths of the top-consumers table on the overview page.
+const TOP_INDEX_W: f32 = 18.0;
+const TOP_NAME_W: f32 = 120.0;
+const TOP_NAME_MIN_W: f32 = 88.0;
+const TOP_CPU_W: f32 = 54.0;
+const TOP_MEM_W: f32 = 68.0;
+const TOP_PRIVATE_W: f32 = 68.0;
+const TOP_DISK_W: f32 = 68.0;
+
 fn top_card(ui: Ui) -> View {
     let hint_ui = ui.clone();
     card()
         .p_4()
         .flex_1()
+        .min_w(px(400.0))
         .flex_col()
         .gap_2()
-        .child(section(
-            "占用最高",
-            "按 CPU / 内存 / 磁盘切换",
-        ))
+        .child(section("占用最高", "按 CPU / 内存 / 磁盘切换"))
         .child(
             view()
                 .flex_row()
                 .gap_2()
                 .child(top_chip(ui.clone(), "CPU", 0))
                 .child(top_chip(ui.clone(), "内存", 1))
+                .child(top_chip(ui.clone(), "私有", 3))
                 .child(top_chip(ui.clone(), "磁盘", 2)),
         )
         .child(
             view()
                 .flex_row()
                 .items_center()
-                .gap_2()
+                .gap_1()
                 .py_1()
                 .border_b_1()
                 .border_color(rgb(t::BORDER_SOFT))
                 .child(
                     text("进程")
-                        .flex_1()
+                        .w(px(TOP_NAME_W))
+                        .min_w(px(TOP_NAME_MIN_W))
+                        .flex_grow(1.0)
+                        .flex_shrink(1.0)
                         .text_size(px(10.0))
                         .text_color(rgb(t::DIM)),
                 )
+                .child(top_head("CPU", TOP_CPU_W))
                 .child(
-                    text("占用")
-                        .w(px(150.0))
+                    text(fmt::WORKING_SET_LABEL)
+                        .w(px(TOP_MEM_W))
                         .flex_shrink_0()
                         .text_size(px(10.0))
                         .text_color(rgb(t::DIM))
-                        .text_right(),
-                ),
+                        .text_right()
+                        .tooltip(text(fmt::memory_hint()).text_size(px(10.0))),
+                )
+                .child(
+                    text(fmt::PRIVATE_MEMORY_LABEL)
+                        .w(px(TOP_PRIVATE_W))
+                        .flex_shrink_0()
+                        .text_size(px(10.0))
+                        .text_color(rgb(t::DIM))
+                        .text_right()
+                        .tooltip(text(fmt::memory_hint()).text_size(px(10.0))),
+                )
+                .child(top_head("磁盘", TOP_DISK_W)),
         )
         .children((0..5).map(|index| top_row(ui.clone(), index)))
         .child(
@@ -376,6 +399,7 @@ fn top_card(ui: Ui) -> View {
                 let label = match sort {
                     1 => "内存",
                     2 => "磁盘",
+                    3 => "私有内存",
                     _ => "CPU",
                 };
                 format!("按 {label} 排序 · 在进程页可结束任务、复制路径或命令行。")
@@ -383,6 +407,15 @@ fn top_card(ui: Ui) -> View {
             .text_size(px(10.0))
             .text_color(rgb(t::DIM)),
         )
+}
+
+fn top_head(label: &'static str, width: f32) -> impl IntoElement {
+    text(label)
+        .w(px(width))
+        .flex_shrink_0()
+        .text_size(px(10.0))
+        .text_color(rgb(t::DIM))
+        .text_right()
 }
 
 fn top_chip(ui: Ui, label: &'static str, sort: u8) -> View {
@@ -396,64 +429,90 @@ fn top_chip(ui: Ui, label: &'static str, sort: u8) -> View {
 
 fn top_row(ui: Ui, index: usize) -> View {
     let name_ui = ui.clone();
-    let detail_ui = ui;
+    let path_ui = name_ui.clone();
+    let cpu_ui = ui.clone();
+    let mem_ui = ui.clone();
+    let private_ui = ui.clone();
+    let disk_ui = ui;
     view()
         .flex_row()
         .items_center()
-        .gap_2()
+        .gap_1()
         .py_1()
         .child(
             text(move || format!("{}", index + 1))
-                .w(px(18.0))
+                .w(px(TOP_INDEX_W))
+                .flex_shrink_0()
                 .text_size(px(10.0))
                 .text_color(rgb(t::DIM)),
         )
         .child(
-            text(move || top_name(&name_ui, index))
-                .flex_1()
-                .text_size(px(12.0))
-                .truncate(),
+            view()
+                .w(px(TOP_NAME_W))
+                .min_w(px(TOP_NAME_MIN_W))
+                .flex_grow(1.0)
+                .flex_shrink(1.0)
+                .flex_col()
+                .child(
+                    text(move || top_name(&name_ui, index))
+                        .text_size(px(12.0))
+                        .truncate(),
+                )
+                .child(
+                    text(move || top_path(&path_ui, index))
+                        .text_size(px(9.0))
+                        .text_color(rgb(t::DIM))
+                        .truncate(),
+                ),
         )
         .child(
-            text(move || top_detail(&detail_ui, index))
+            text(move || top_field(&cpu_ui, index, |row| row.cpu_text.clone()))
+                .w(px(TOP_CPU_W))
+                .flex_shrink_0()
                 .text_size(px(11.0))
-                .text_color(rgb(t::MUTED)),
+                .text_color(rgb(t::ACCENT))
+                .text_right(),
         )
-}
-
-fn sorted_top(ui: &Ui) -> Vec<crate::core::model::ProcessInfo> {
-    let sort = ui.top_sort.get();
-    ui.data.with(|data| {
-        let mut list = data.procs.clone();
-        list.sort_by(|a, b| {
-            let order = match sort {
-                1 => b.memory.cmp(&a.memory),
-                2 => b.disk_bps().partial_cmp(&a.disk_bps()).unwrap_or(std::cmp::Ordering::Equal),
-                _ => b.cpu_pct.partial_cmp(&a.cpu_pct).unwrap_or(std::cmp::Ordering::Equal),
-            };
-            order
-        });
-        list
-    })
+        .child(
+            text(move || top_field(&mem_ui, index, |row| row.mem_text.clone()))
+                .w(px(TOP_MEM_W))
+                .flex_shrink_0()
+                .text_size(px(11.0))
+                .text_color(rgb(t::PURPLE))
+                .text_right(),
+        )
+        .child(
+            text(move || top_field(&private_ui, index, |row| row.private_text.clone()))
+                .w(px(TOP_PRIVATE_W))
+                .flex_shrink_0()
+                .text_size(px(11.0))
+                .text_color(rgb(t::CYAN))
+                .text_right(),
+        )
+        .child(
+            text(move || top_field(&disk_ui, index, |row| row.disk_text.clone()))
+                .w(px(TOP_DISK_W))
+                .flex_shrink_0()
+                .text_size(px(11.0))
+                .text_color(rgb(t::ORANGE))
+                .text_right()
+                .truncate(),
+        )
 }
 
 fn top_name(ui: &Ui, index: usize) -> String {
-    sorted_top(ui)
-        .get(index)
-        .map(|process| process.name.clone())
-        .unwrap_or_default()
+    ui.top
+        .with(|rows| rows.get(index).map(|row| row.name.clone()).unwrap_or_default())
 }
 
-fn top_detail(ui: &Ui, index: usize) -> String {
-    let sort = ui.top_sort.get();
-    sorted_top(ui)
-        .get(index)
-        .map(|process| match sort {
-            1 => format!("{} · CPU {}", fmt::bytes(process.memory), fmt::percent(process.cpu_pct)),
-            2 => format!("{} · CPU {}", fmt::bytes_rate(process.disk_bps()), fmt::percent(process.cpu_pct)),
-            _ => format!("CPU {} · {}", fmt::percent(process.cpu_pct), fmt::bytes(process.memory)),
-        })
-        .unwrap_or_default()
+fn top_path(ui: &Ui, index: usize) -> String {
+    ui.top
+        .with(|rows| rows.get(index).map(|row| row.exe.clone()).unwrap_or_default())
+}
+
+fn top_field(ui: &Ui, index: usize, pick: fn(&ProcRow) -> String) -> String {
+    ui.top
+        .with(|rows| rows.get(index).map(pick).unwrap_or_default())
 }
 
 fn disks_card(ui: Ui) -> View {

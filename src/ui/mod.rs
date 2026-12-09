@@ -87,10 +87,25 @@ fn shell(ui: Ui) -> impl IntoElement {
                         .flex_1()
                         .flex_col()
                         .overflow_hidden()
+                        .child(glow())
                         .child(header(ui.clone()))
                         .child(pages(ui)),
                 ),
         )
+}
+
+/// A very soft light in the accent hue, behind the content. It gives the page
+/// a direction of light without lifting the background out of the dark range.
+fn glow() -> View {
+    view()
+        .w(px(620.0))
+        .h(px(380.0))
+        .absolute()
+        .left(px(0.0))
+        .top(px(0.0))
+        .bg_radial()
+        .gradient_from(rgba(t::alpha(t::GLOW, 0x2a)))
+        .gradient_to(rgba(0x00000000))
 }
 
 fn titlebar(ui: Ui) -> impl IntoElement {
@@ -99,6 +114,9 @@ fn titlebar(ui: Ui) -> impl IntoElement {
     title_bar()
         .h(px(44.0))
         .bg(rgb(t::TITLE))
+        .bg_linear_to_r()
+        .gradient_from(rgb(t::TITLE_FROM))
+        .gradient_to(rgb(t::TITLE_TO))
         .border_b_1()
         .border_color(rgb(t::BORDER))
         .child(
@@ -193,7 +211,7 @@ fn sidebar(ui: Ui) -> impl IntoElement {
                         .text_color(rgb(t::DIM)),
                 )
                 .child(
-                    text("0.4.4")
+                    text("0.5.0")
                         .text_size(px(9.0))
                         .text_color(rgb(t::DIM)),
                 ),

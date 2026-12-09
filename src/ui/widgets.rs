@@ -10,6 +10,9 @@ use nsh_core::prelude::*;
 pub fn card() -> View {
     view()
         .bg(rgb(t::CARD))
+        .bg_linear_to_b()
+        .gradient_from(rgb(t::CARD_FROM))
+        .gradient_to(rgb(t::CARD_TO))
         .rounded(px(12.0))
         .border_1()
         .border_color(rgb(t::BORDER))
@@ -188,11 +191,21 @@ pub fn spark(
 }
 
 /// A sparkline of one fast-diagnostics metric, read straight from the sampler's sample ring.
-pub fn fast_spark(ui: Ui, metric: crate::core::fast_diag::Metric, color: u32, width: f32) -> impl IntoElement {
+///
+/// The cell grows with the space its row leaves over, so a table can hand the
+/// slack to the chart instead of to an empty gap. The plot draws its own
+/// canvas, so the cell clips it.
+pub fn fast_spark(
+    ui: Ui,
+    metric: crate::core::fast_diag::Metric,
+    color: u32,
+) -> impl IntoElement {
     view()
-        .w(px(width))
+        .w(px(60.0))
+        .min_w(px(60.0))
+        .flex_grow(1.0)
+        .flex_shrink(1.0)
         .h(px(26.0))
-        .flex_shrink_0()
         .overflow_hidden()
         .child(
             plot()
@@ -210,7 +223,7 @@ pub fn fast_spark(ui: Ui, metric: crate::core::fast_diag::Metric, color: u32, wi
         })
         .y(RowAccessor::key("v"))
         .interactive(false)
-        .w(px(width))
+        .w_full()
         .h(px(26.0))
         .stroke_width(px(1.2))
         .child(line().curve(Curve::Linear).stroke_color(rgb(color)))

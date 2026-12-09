@@ -240,6 +240,7 @@ fn run(shared: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>, interval: Duration) {
                     name: process.name().to_string_lossy().to_string(),
                     cpu_pct: (process.cpu_usage() / logical).clamp(0.0, 100.0),
                     memory: process.memory(),
+                    private_memory: process.virtual_memory(),
                     disk_read_bps: usage.read_bytes as f64 / process_elapsed,
                     disk_write_bps: usage.written_bytes as f64 / process_elapsed,
                     state: map_state(process.status()),

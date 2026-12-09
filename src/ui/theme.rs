@@ -21,12 +21,19 @@ pub const ORANGE: u32 = 0xd98b32;
 pub const RED: u32 = 0xd6554c;
 pub const CYAN: u32 = 0x6d929c;
 
-/// Background gradient stops. Deliberately close to `BG`: depth without color.
-pub const BG_FROM: u32 = 0x121822;
-pub const BG_VIA: u32 = 0x0d121a;
-pub const BG_TO: u32 = 0x090c12;
-pub const SIDEBAR_FROM: u32 = 0x141a24;
-pub const SIDEBAR_TO: u32 = 0x0d1119;
+/// Gradient stops. They stay in the dark range: the hue drifts, the value does
+/// not, so the depth reads without the background turning into a colour.
+pub const BG_FROM: u32 = 0x1a2333;
+pub const BG_VIA: u32 = 0x111825;
+pub const BG_TO: u32 = 0x080b11;
+pub const CARD_FROM: u32 = 0x181f2b;
+pub const CARD_TO: u32 = 0x11151d;
+pub const SIDEBAR_FROM: u32 = 0x18202d;
+pub const SIDEBAR_TO: u32 = 0x0a0e15;
+pub const TITLE_FROM: u32 = 0x121824;
+pub const TITLE_TO: u32 = 0x0a0d13;
+/// The soft light that sits behind the content, in the accent hue.
+pub const GLOW: u32 = 0x4c6d99;
 
 /// A translucent variant of a palette color (alpha in the low byte).
 pub const fn alpha(color: u32, alpha: u32) -> u32 {

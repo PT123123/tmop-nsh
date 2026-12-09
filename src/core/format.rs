@@ -63,3 +63,27 @@ pub fn timestamp(unix_secs: u64) -> String {
 pub fn clock_now() -> String {
     chrono::Local::now().format("%H:%M:%S").to_string()
 }
+
+/// Names of the two per-process memory counters. Windows reports the working
+/// set and the private commit; the other systems report the resident set and
+/// the virtual size, so the labels follow the platform.
+pub const WORKING_SET_LABEL: &str = if cfg!(target_os = "windows") {
+    "工作集"
+} else {
+    "常驻内存"
+};
+
+pub const PRIVATE_MEMORY_LABEL: &str = if cfg!(target_os = "windows") {
+    "私有内存"
+} else {
+    "虚拟内存"
+};
+
+/// What each memory column means, shown as a tooltip next to the header.
+pub fn memory_hint() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "工作集＝驻留物理内存；私有内存＝进程独占的提交量（PrivateUsage）"
+    } else {
+        "常驻内存＝驻留物理内存（RSS）；虚拟内存＝进程申请的地址空间"
+    }
+}
