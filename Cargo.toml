@@ -16,6 +16,11 @@ sysinfo = "0.40.5"
 [build-dependencies]
 slint-build = "1.19.1"
 
+# Local fork: upstream 1.19's software renderer panics when a resize frame arrives before the
+# platform surface has been resized. The patch skips that frame instead of aborting.
+[patch.crates-io]
+i-slint-renderer-software = { path = "vendor/i-slint-renderer-software" }
+
 [profile.release]
 opt-level = 3
 lto = "thin"

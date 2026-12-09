@@ -17,9 +17,9 @@ struct Toast {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
-    // The femtovg/OpenGL renderer keeps large private allocations in the integrated-GPU driver
-    // (~300 MB on this machine). The dashboard only refreshes every 2 s, so the software renderer
-    // is more than enough and keeps private memory around 20 MB.
+    // The femtovg/OpenGL and wgpu backends reserve 240-310 MB of private memory through the
+    // integrated-GPU driver. The software renderer keeps it around 20 MB; the vendored
+    // i-slint-renderer-software skips the resize frame that upstream 1.19 aborts on.
     slint::BackendSelector::new()
         .renderer_name("software".to_string())
         .select()?;
