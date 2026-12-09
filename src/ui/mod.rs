@@ -203,7 +203,7 @@ fn sidebar(ui: Ui) -> impl IntoElement {
                     .truncate(),
                 )
                 .child(
-                    text("v0.4.2 · NSH 0.9")
+                    text("v0.4.3 · NSH 0.9")
                         .text_size(px(9.0))
                         .text_color(rgb(t::DIM)),
                 ),

@@ -27,14 +27,14 @@ fn interval_label(ms: u64) -> &'static str {
 pub fn page(ui: Ui) -> impl IntoElement {
     scroll().flex_1().w_full().child(
         view()
-            .p_5()
+            .p_3()
             .flex_col()
-            .gap_4()
+            .gap_3()
             .child(
                 view()
                     .flex_row()
                     .flex_wrap()
-                    .gap_3()
+                    .gap_2()
                     .child(verdict_card(ui.clone()))
                     .child(live_strip(ui.clone())),
             )
@@ -43,7 +43,7 @@ pub fn page(ui: Ui) -> impl IntoElement {
                 view()
                     .flex_row()
                     .flex_wrap()
-                    .gap_3()
+                    .gap_2()
                     .child(metric_table(
                         ui.clone(),
                         "A · 内存容量",
@@ -55,23 +55,23 @@ pub fn page(ui: Ui) -> impl IntoElement {
                         "B · 尖峰证据",
                         "单核 / 等待 / 驱动 / GPU",
                         &fast_diag::Metric::SPIKE,
+                    ))
+                    .child(metric_table(
+                        ui.clone(),
+                        "C · I/O 吞吐",
+                        "sysinfo 原生计数器",
+                        &fast_diag::Metric::THROUGHPUT,
                     )),
             )
-            .child(metric_table(
-                ui.clone(),
-                "C · I/O 吞吐",
-                "sysinfo 原生计数器",
-                &fast_diag::Metric::THROUGHPUT,
-            ))
             .child(
                 view()
                     .flex_row()
                     .flex_wrap()
-                    .gap_3()
+                    .gap_2()
                     .child(consumers_card(ui.clone()))
-                    .child(engines_card(ui.clone())),
+                    .child(engines_card(ui.clone()))
+                    .child(marks_card(ui.clone())),
             )
-            .child(marks_card(ui.clone()))
             .child({
                 let condition_ui = ui.clone();
                 let content_ui = ui.clone();
@@ -98,11 +98,11 @@ fn verdict_card(ui: Ui) -> View {
     let detail_ui = ui.clone();
     let color_ui = ui.clone();
     card()
-        .p_4()
-        .w(px(300.0))
+        .p_3()
+        .w(px(260.0))
         .flex_shrink_0()
         .flex_col()
-        .gap_2()
+        .gap_1()
         .child(section("诊断结论", "本次运行"))
         .child(
             view()
@@ -111,7 +111,7 @@ fn verdict_card(ui: Ui) -> View {
                 .gap_2()
                 .child(
                     text(move || verdict(&score_ui).0.to_string())
-                        .text_size(px(34.0))
+                        .text_size(px(28.0))
                         .font_weight(FontWeight::BOLD)
                         .text_color(move || rgb(verdict(&color_ui).2)),
                 )
@@ -205,7 +205,7 @@ fn threshold_of(metric: Metric) -> f32 {
 fn live_strip(ui: Ui) -> View {
     view()
         .flex_1()
-        .min_w(px(320.0))
+        .min_w(px(280.0))
         .flex_row()
         .flex_wrap()
         .gap_2()
@@ -222,8 +222,8 @@ fn live_cell(ui: Ui, label: &'static str, metric: Metric, color: u32) -> View {
     let worst_ui = ui.clone();
     let hits_ui = ui.clone();
     card()
-        .p_3()
-        .w(px(140.0))
+        .p_2()
+        .w(px(120.0))
         .flex_grow(1.0)
         .flex_col()
         .gap_1()
@@ -235,7 +235,7 @@ fn live_cell(ui: Ui, label: &'static str, metric: Metric, color: u32) -> View {
         )
         .child(
             text(move || metric_text(&value_ui, metric, false))
-                .text_size(px(18.0))
+                .text_size(px(16.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(color)),
         )
@@ -280,17 +280,24 @@ fn hits(ui: &Ui, metric: Metric) -> String {
 fn controls(ui: Ui) -> View {
     let status_ui = ui.clone();
     card()
-        .p_4()
+        .p_3()
         .flex_col()
-        .gap_3()
-        .child(section("采样控制", "间隔 · 运行 · 标记"))
+        .gap_2()
         .child(
             view()
                 .flex_row()
                 .flex_wrap()
+                .items_center()
                 .gap_2()
+                .child(section("采样控制", "间隔 · 运行 · 标记"))
                 .child(text("间隔").text_size(px(11.0)).text_color(rgb(t::DIM)))
-                .child(interval_chips(ui.clone())),
+                .child(interval_chips(ui.clone()))
+                .child(view().flex_1())
+                .child(
+                    text(move || status_text(&status_ui))
+                        .text_size(px(10.0))
+                        .text_color(rgb(t::DIM)),
+                ),
         )
         .child(
             view()
@@ -330,11 +337,6 @@ fn controls(ui: Ui) -> View {
                     )
                 }),
         )
-        .child(
-            text(move || status_text(&status_ui))
-                .text_size(px(10.0))
-                .text_color(rgb(t::DIM)),
-        )
 }
 
 fn interval_chips(ui: Ui) -> View {
@@ -368,9 +370,11 @@ fn status_text(ui: &Ui) -> String {
 /// One of the counter tables. Every row carries its threshold in a tooltip, like TMOP does.
 fn metric_table(ui: Ui, title: &'static str, hint: &'static str, metrics: &[Metric]) -> View {
     card()
-        .p_4()
+        .p_3()
+        .flex_1()
+        .min_w(px(300.0))
         .flex_col()
-        .gap_2()
+        .gap_1()
         .child(section(title, hint))
         .child(metric_header())
         .children(metrics.iter().copied().map(|metric| metric_row(ui.clone(), metric)))
@@ -380,14 +384,14 @@ fn metric_header() -> View {
     view()
         .flex_row()
         .items_center()
-        .gap_2()
+        .gap_1()
         .py_1()
         .border_b_1()
         .border_color(rgb(t::BORDER_SOFT))
         .child(
             text("指标")
                 .flex_1()
-                .min_w(px(96.0))
+                .min_w(px(82.0))
                 .text_size(px(10.0))
                 .text_color(rgb(t::DIM)),
         )
@@ -397,7 +401,7 @@ fn metric_header() -> View {
         .child(num_head("超阈"))
         .child(
             text("趋势")
-                .w(px(110.0))
+                .w(px(90.0))
                 .flex_shrink_0()
                 .text_size(px(10.0))
                 .text_color(rgb(t::DIM))
@@ -407,7 +411,7 @@ fn metric_header() -> View {
 
 fn num_head(label: &'static str) -> impl IntoElement {
     text(label)
-        .w(px(66.0))
+        .w(px(58.0))
         .flex_shrink_0()
         .text_size(px(10.0))
         .text_color(rgb(t::DIM))
@@ -428,7 +432,7 @@ fn metric_row(ui: Ui, metric: Metric) -> impl IntoElement {
     view()
         .flex_row()
         .items_center()
-        .gap_2()
+        .gap_1()
         .py_1()
         .border_b_1()
         .border_color(rgba(t::alpha(t::BORDER, 0x55)))
@@ -444,7 +448,7 @@ fn metric_row(ui: Ui, metric: Metric) -> impl IntoElement {
         .child(
             view()
                 .flex_1()
-                .min_w(px(92.0))
+                .min_w(px(82.0))
                 .flex_col()
                 .child(
                     text(metric.label())
@@ -470,7 +474,7 @@ fn metric_row(ui: Ui, metric: Metric) -> impl IntoElement {
         .child(num_cell(ui.clone(), metric, true, t::MUTED))
         .child(
             text(move || pct_text(&pct_ui, metric))
-                .w(px(66.0))
+                .w(px(58.0))
                 .flex_shrink_0()
                 .text_size(px(10.0))
                 .text_color(rgb(t::MUTED))
@@ -478,17 +482,17 @@ fn metric_row(ui: Ui, metric: Metric) -> impl IntoElement {
         )
         .child(
             text(move || hits(&hits_ui, metric))
-                .w(px(66.0))
+                .w(px(58.0))
                 .flex_shrink_0()
                 .text_size(px(10.0))
                 .text_color(rgb(t::ORANGE))
                 .text_right(),
         )
         .child(if available {
-            fast_spark(ui, metric, t::ACCENT, 110.0).into_element()
+            fast_spark(ui, metric, t::ACCENT, 90.0).into_element()
         } else {
             text("—")
-                .w(px(110.0))
+                .w(px(90.0))
                 .flex_shrink_0()
                 .text_size(px(10.0))
                 .text_color(rgb(t::DIM))
@@ -499,7 +503,7 @@ fn metric_row(ui: Ui, metric: Metric) -> impl IntoElement {
 
 fn num_cell(ui: Ui, metric: Metric, worst: bool, color: u32) -> impl IntoElement {
     text(move || metric_text(&ui, metric, worst))
-        .w(px(66.0))
+        .w(px(58.0))
         .flex_shrink_0()
         .text_size(px(10.0))
         .text_color(rgb(color))
@@ -542,7 +546,7 @@ fn stripe_color(ui: &Ui, metric: Metric) -> u32 {
 fn consumers_card(ui: Ui) -> View {
     let filter_signal = ui.consumer_filter;
     card()
-        .p_4()
+        .p_3()
         .flex_1()
         .min_w(px(340.0))
         .flex_col()
@@ -662,8 +666,8 @@ fn engines_card(ui: Ui) -> View {
     let table_ui = ui.clone();
     let note_ui = ui;
     card()
-        .p_4()
-        .w(px(260.0))
+        .p_3()
+        .w(px(240.0))
         .flex_shrink_0()
         .flex_col()
         .gap_2()
@@ -707,7 +711,7 @@ fn engine_table(ui: Ui) -> View {
                         .text_right(),
                 ),
         )
-        .children((0..8).map(move |index| engine_row(ui.clone(), index)))
+        .children((0..6).map(move |index| engine_row(ui.clone(), index)))
 }
 
 fn engine_row(ui: Ui, index: usize) -> View {
@@ -790,7 +794,9 @@ fn marks_card(ui: Ui) -> View {
     let empty_ui = ui.clone();
     let items_ui = ui.clone();
     card()
-        .p_4()
+        .p_3()
+        .w(px(220.0))
+        .flex_shrink_0()
         .flex_col()
         .gap_2()
         .child(section("标记", "前后 10 秒 · 最多 12 个"))
