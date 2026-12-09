@@ -30,6 +30,7 @@ fn main() -> Result<(), slint::PlatformError> {
     let shared = _sampler.shared();
 
     let ui = AppWindow::new()?;
+    ui.set_backdrop(pre_render_backdrop());
     let vm = Rc::new(RefCell::new(ViewModel::default()));
     let toast = Rc::new(RefCell::new(Toast {
         text: String::new(),
@@ -281,6 +282,10 @@ fn main() -> Result<(), slint::PlatformError> {
             Duration::from_millis(REFRESH_MS),
             move || {
                 if let Some(ui) = weak.upgrade() {
+                    // Skip the property churn while minimized; the next tick fills in the rest.
+                    if ui.window().is_minimized() {
+                        return;
+                    }
                     apply_ui(&ui, &shared, &vm, &process_model, &toast);
                 }
             },
@@ -369,6 +374,46 @@ fn show_toast(ui: &AppWindow, toast: &Rc<RefCell<Toast>>, text: impl Into<String
         until: Instant::now() + Duration::from_secs(4),
     };
     ui.set_toast(text.into());
+}
+
+/// Bakes the ambient background into one bitmap at startup. Stretching a texture is far cheaper
+/// in the software renderer than evaluating two large radial gradients on every repaint.
+fn pre_render_backdrop() -> slint::Image {
+    const SIZE: u32 = 384;
+    let mut buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(SIZE, SIZE);
+    let pixels = buffer.make_mut_slice();
+    let glows = [
+        (-0.08f32, -0.16f32, 0.95f32, [10.0f32, 132.0, 255.0], 0.12f32),
+        (1.10f32, 1.12f32, 1.05f32, [191.0, 90.0, 242.0], 0.08f32),
+    ];
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let nx = x as f32 / (SIZE - 1) as f32;
+            let ny = y as f32 / (SIZE - 1) as f32;
+            let mut r = 8.0f32;
+            let mut g = 12.0f32;
+            let mut b = 18.0f32;
+            for (cx, cy, radius, color, strength) in glows {
+                let dx = nx - cx;
+                let dy = ny - cy;
+                let distance = (dx * dx + dy * dy).sqrt();
+                if distance < radius {
+                    let falloff = 1.0 - distance / radius;
+                    let weight = falloff * falloff * strength;
+                    r += color[0] * weight;
+                    g += color[1] * weight;
+                    b += color[2] * weight;
+                }
+            }
+            pixels[(y * SIZE + x) as usize] = slint::Rgba8Pixel {
+                r: r.clamp(0.0, 255.0) as u8,
+                g: g.clamp(0.0, 255.0) as u8,
+                b: b.clamp(0.0, 255.0) as u8,
+                a: 255,
+            };
+        }
+    }
+    slint::Image::from_rgba8(buffer)
 }
 
 fn apply_ui(
@@ -530,13 +575,8 @@ fn apply_ui(
         )
         .into(),
     );
-    ui.set_status_right(
-        format!(
-            "TMOP Slint v0.3.0 · GPL-3.0 · {}",
-            crate::core::format::clock_now()
-        )
-        .into(),
-    );
+    ui.set_status_right("TMOP Slint v0.3.0 · GPL-3.0".into());
+    ui.set_clock_time(crate::core::format::clock_now().into());
 
     let toast_text = {
         let toast = toast.borrow();

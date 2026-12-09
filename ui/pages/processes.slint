@@ -58,6 +58,8 @@ export component ProcessesPage inherits Rectangle {
     callback copy-command();
     callback open-location();
 
+    private property <bool> compact: root.width < 1000px;
+
     background: transparent;
 
     VerticalLayout {
@@ -101,10 +103,10 @@ export component ProcessesPage inherits Rectangle {
         HorizontalLayout {
             height: 74px;
             spacing: 10px;
-            MiniStat { horizontal-stretch: 1; title: "CPU"; value: root.cpu-text; line: root.cpu-line; area: root.cpu-area; accent: Theme.blue; }
-            MiniStat { horizontal-stretch: 1; title: "内存"; value: root.mem-text; line: root.mem-line; area: root.mem-area; accent: Theme.purple; }
-            MiniStat { horizontal-stretch: 1; title: "磁盘"; value: root.disk-text; line: root.disk-line; area: root.disk-area; accent: Theme.orange; }
-            MiniStat { horizontal-stretch: 1; title: "网络"; value: root.net-text; line: root.net-line; area: root.net-area; accent: Theme.cyan; }
+            MiniStat { horizontal-stretch: 1; show-axis: true; title: "CPU"; value: root.cpu-text; line: root.cpu-line; area: root.cpu-area; accent: Theme.blue; }
+            MiniStat { horizontal-stretch: 1; show-axis: true; title: "内存"; value: root.mem-text; line: root.mem-line; area: root.mem-area; accent: Theme.purple; }
+            MiniStat { horizontal-stretch: 1; show-axis: true; title: "磁盘"; value: root.disk-text; line: root.disk-line; area: root.disk-area; accent: Theme.orange; }
+            MiniStat { horizontal-stretch: 1; show-axis: true; title: "网络"; value: root.net-text; line: root.net-line; area: root.net-area; accent: Theme.cyan; }
         }
 
         HorizontalLayout {
@@ -123,13 +125,13 @@ export component ProcessesPage inherits Rectangle {
                         spacing: 8px;
                         cross-axis-alignment: center;
                         Segmented {
-                            width: 250px;
+                            width: root.compact ? 208px : 250px;
                             options: ["全部", "运行中", "睡眠", "高占用"];
                             current <=> root.filter;
                             changed(index) => { root.set-filter(index); }
                         }
                         SearchBox {
-                            width: 270px;
+                            width: root.compact ? 190px : 270px;
                             text <=> root.search-text;
                             edited(value) => { root.search-changed(value); }
                         }
@@ -184,6 +186,7 @@ export component ProcessesPage inherits Rectangle {
                                 sort(column) => { root.sort-by(column); }
                             }
                             SortHeader {
+                                visible: !root.compact;
                                 label: "用户";
                                 column: "user";
                                 active: root.sort-col;
@@ -192,6 +195,7 @@ export component ProcessesPage inherits Rectangle {
                                 sort(column) => { root.sort-by(column); }
                             }
                             SortHeader {
+                                visible: !root.compact;
                                 label: "状态";
                                 column: "status";
                                 active: root.sort-col;
@@ -216,6 +220,7 @@ export component ProcessesPage inherits Rectangle {
                                 sort(column) => { root.sort-by(column); }
                             }
                             SortHeader {
+                                visible: !root.compact;
                                 label: "磁盘";
                                 column: "disk";
                                 active: root.sort-col;
@@ -233,6 +238,7 @@ export component ProcessesPage inherits Rectangle {
                             height: 100%;
                             for item[i] in root.processes : ProcessRowItem {
                                 data: item;
+                                compact: root.compact;
                                 selected: root.selected-pid == item.pid;
                                 clicked => {
                                     root.selected-pid = item.pid;
@@ -271,7 +277,7 @@ export component ProcessesPage inherits Rectangle {
 
             // Detail sidebar
             Card {
-                width: 300px;
+                width: root.compact ? 244px : 300px;
 
                 if root.selected-pid > 0 : ScrollView {
                     content-width: self.width;

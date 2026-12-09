@@ -24,6 +24,8 @@ export component DiagnosticsPage inherits Rectangle {
     callback add-mark();
     callback copy-report();
 
+    private property <bool> compact: root.width < 1000px;
+
     background: transparent;
 
     VerticalLayout {
@@ -170,7 +172,29 @@ export component DiagnosticsPage inherits Rectangle {
             }
         }
 
-        HorizontalLayout {
+        if root.compact : VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 10px;
+
+            DiagTableCard {
+                vertical-stretch: 1;
+                min-height: 330px;
+                tall: true;
+                title: "内存与处理器";
+                subtitle: "2 s 采样";
+                rows: root.rows-memory;
+            }
+            DiagTableCard {
+                vertical-stretch: 1;
+                min-height: 330px;
+                tall: true;
+                title: "磁盘与网络";
+                subtitle: "峰值 / P99";
+                rows: root.rows-io;
+            }
+        }
+
+        if !root.compact : HorizontalLayout {
             vertical-stretch: 1;
             spacing: 10px;
 

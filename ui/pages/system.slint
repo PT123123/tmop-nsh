@@ -70,6 +70,8 @@ export component SystemPage inherits Rectangle {
     in property <string> live-disk;
     in property <string> live-net;
 
+    private property <bool> compact: root.width < 1000px;
+
     background: transparent;
 
     ScrollView {
@@ -96,12 +98,15 @@ export component SystemPage inherits Rectangle {
                 }
             }
 
-            HorizontalLayout {
-                height: 176px;
+            GridLayout {
+                height: root.compact ? 366px : 176px;
                 spacing: 10px;
 
                 Card {
+                    row: 0;
+                    col: 0;
                     horizontal-stretch: 1;
+                    vertical-stretch: 1;
                     VerticalLayout {
                         alignment: start;
                         padding: 14px;
@@ -117,7 +122,10 @@ export component SystemPage inherits Rectangle {
                 }
 
                 Card {
+                    row: 0;
+                    col: 1;
                     horizontal-stretch: 1;
+                    vertical-stretch: 1;
                     VerticalLayout {
                         alignment: start;
                         padding: 14px;
@@ -140,7 +148,10 @@ export component SystemPage inherits Rectangle {
                 }
 
                 Card {
+                    row: root.compact ? 1 : 0;
+                    col: root.compact ? 0 : 2;
                     horizontal-stretch: 1;
+                    vertical-stretch: 1;
                     VerticalLayout {
                         alignment: start;
                         padding: 14px;
@@ -171,7 +182,10 @@ export component SystemPage inherits Rectangle {
                 }
 
                 Card {
+                    row: root.compact ? 1 : 0;
+                    col: root.compact ? 1 : 3;
                     horizontal-stretch: 1;
+                    vertical-stretch: 1;
                     VerticalLayout {
                         alignment: start;
                         padding: 14px;
