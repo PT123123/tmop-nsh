@@ -206,7 +206,51 @@ export component Sparkline inherits Rectangle {
         viewbox-height: 320;
         fit: fill;
         commands: root.area;
-        fill: root.accent.with-alpha(0.14);
+        fill: @linear-gradient(180deg, root.accent.with-alpha(0.32) 0%, root.accent.with-alpha(0.02) 100%);
+    }
+
+    // Bloom halo: layered wide-to-narrow strokes approximate the glow of the original TMOP charts.
+    Path {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        viewbox-width: 1000;
+        viewbox-height: 320;
+        fit: fill;
+        commands: root.line;
+        stroke: root.accent.with-alpha(0.08);
+        stroke-width: 10px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+    }
+    Path {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        viewbox-width: 1000;
+        viewbox-height: 320;
+        fit: fill;
+        commands: root.line;
+        stroke: root.accent.with-alpha(0.16);
+        stroke-width: 5px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+    }
+    Path {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        viewbox-width: 1000;
+        viewbox-height: 320;
+        fit: fill;
+        commands: root.line;
+        stroke: root.accent.with-alpha(0.34);
+        stroke-width: 3px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
     }
 
     Path {
@@ -238,6 +282,7 @@ export component Bar inherits Rectangle {
         height: parent.height;
         border-radius: 3px;
         background: root.accent;
+        animate width { duration: 450ms; easing: ease-out; }
     }
 }
 
@@ -254,6 +299,9 @@ export component CoreBar inherits Rectangle {
         height: root.height * (Math.max(0, Math.min(100, root.value)) / 100);
         border-radius: 2px;
         background: root.value >= 85 ? Theme.red : (root.value >= 60 ? Theme.orange : Theme.blue);
+        animate y { duration: 450ms; easing: ease-out; }
+        animate height { duration: 450ms; easing: ease-out; }
+        animate background { duration: 450ms; easing: ease-out; }
     }
 }
 
@@ -267,6 +315,30 @@ export component StatCard inherits Card {
     in property <color> accent: Theme.blue;
     in property <bool> show-cores: false;
     in property <[float]> cores;
+
+    property <bool> hovered: ta.has-hover;
+    border-color: root.hovered ? root.accent.with-alpha(0.5) : Theme.stroke;
+    drop-shadow-color: root.accent.with-alpha(root.hovered ? 0.32 : 0.12);
+    drop-shadow-blur: root.hovered ? 20px : 9px;
+    drop-shadow-offset-y: 0px;
+    animate border-color { duration: 160ms; easing: ease-out; }
+    animate drop-shadow-color { duration: 160ms; easing: ease-out; }
+    animate drop-shadow-blur { duration: 160ms; easing: ease-out; }
+
+    // Accent aura in the top-right corner, stronger on hover.
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: @radial-gradient(circle at root.width 0px, root.accent.with-alpha(root.hovered ? 0.14 : 0.07) 0%, transparent 62%);
+    }
+    // Glass highlight along the top edge.
+    Rectangle {
+        x: 1px;
+        y: 0;
+        width: parent.width - 2px;
+        height: 1px;
+        background: @linear-gradient(90deg, transparent 0%, #FFFFFF.with-alpha(0.09) 25%, #FFFFFF.with-alpha(0.09) 75%, transparent 100%);
+    }
 
     VerticalLayout {
         padding: 14px;
@@ -327,6 +399,10 @@ export component StatCard inherits Card {
             wrap: no-wrap;
         }
     }
+
+    ta := TouchArea {
+        mouse-cursor: default;
+    }
 }
 
 export component MiniStat inherits Card {
@@ -376,6 +452,14 @@ export component HealthRing inherits Rectangle {
     width: 88px;
     height: 88px;
 
+    // Soft halo behind the ring.
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: 44px;
+        background: @radial-gradient(circle, root.accent.with-alpha(0.16) 0%, transparent 68%);
+    }
+
     Rectangle {
         width: 100%;
         height: 100%;
@@ -385,6 +469,28 @@ export component HealthRing inherits Rectangle {
         background: transparent;
     }
 
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        fit: fill;
+        commands: root.arc;
+        stroke: root.accent.with-alpha(0.12);
+        stroke-width: 13px;
+        stroke-line-cap: round;
+    }
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        fit: fill;
+        commands: root.arc;
+        stroke: root.accent.with-alpha(0.22);
+        stroke-width: 8px;
+        stroke-line-cap: round;
+    }
     Path {
         width: 100%;
         height: 100%;
@@ -779,6 +885,8 @@ export component CoreCellView inherits Rectangle {
     background: !root.active ? transparent : (root.usage >= 90 ? Theme.red.with-alpha(0.78) : (root.usage >= 70 ? Theme.orange.with-alpha(0.7) : (root.usage >= 35 ? Theme.blue.with-alpha(0.55) : Theme.blue.with-alpha(0.22))));
     border-width: 1px;
     border-color: !root.active ? transparent : (root.usage >= 90 ? Theme.red.with-alpha(0.5) : #FFFFFF.with-alpha(0.04));
+    animate background { duration: 450ms; easing: ease-out; }
+    animate border-color { duration: 450ms; easing: ease-out; }
 
     VerticalLayout {
         padding-left: 6px;
