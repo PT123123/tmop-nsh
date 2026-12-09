@@ -69,6 +69,10 @@ fn shell(ui: Ui) -> impl IntoElement {
         .h_full()
         .flex_col()
         .bg(rgb(t::BG))
+        .bg_linear_to_br()
+        .gradient_from(rgb(t::BG_FROM))
+        .gradient_via(rgb(t::BG_VIA))
+        .gradient_to(rgb(t::BG_TO))
         .text_color(rgb(t::TEXT))
         .child(titlebar(ui.clone()))
         .child(
@@ -157,74 +161,61 @@ fn titlebar(ui: Ui) -> impl IntoElement {
 }
 
 fn sidebar(ui: Ui) -> impl IntoElement {
-    let host_ui = ui.clone();
     view()
-        .w(px(180.0))
+        .w(px(68.0))
         .h_full()
         .flex_shrink_0()
         .bg(rgb(t::SIDEBAR))
+        .bg_linear_to_b()
+        .gradient_from(rgb(t::SIDEBAR_FROM))
+        .gradient_to(rgb(t::SIDEBAR_TO))
         .border_r_1()
         .border_color(rgb(t::BORDER))
         .flex_col()
+        .items_center()
         .py_3()
-        .px_2()
+        .px_1()
         .gap_1()
-        .child(nav_item(ui.clone(), 0, "概览", "实时总览"))
-        .child(nav_item(ui.clone(), 1, "进程", "任务管理"))
-        .child(nav_item(ui.clone(), 2, "诊断", "阈值采样"))
-        .child(nav_item(ui.clone(), 3, "系统", "硬件信息"))
+        .child(nav_item(ui.clone(), 0, "概览"))
+        .child(nav_item(ui.clone(), 1, "进程"))
+        .child(nav_item(ui.clone(), 2, "诊断"))
+        .child(nav_item(ui.clone(), 3, "系统"))
         .child(view().flex_1())
         .child(
             view()
-                .p_3()
-                .rounded(px(9.0))
-                .bg(rgb(t::CARD_SOFT))
-                .border_1()
-                .border_color(rgb(t::BORDER_SOFT))
                 .flex_col()
+                .items_center()
                 .gap_1()
+                .py_2()
                 .child(
-                    text("TMOP NSH")
-                        .text_size(px(10.0))
-                        .text_color(rgb(t::MUTED)),
+                    text("TMOP")
+                        .text_size(px(9.0))
+                        .text_color(rgb(t::DIM)),
                 )
                 .child(
-                    text(move || {
-                        host_ui.data.with(|data| {
-                            if data.details.host_name.is_empty() {
-                                "轻量原生系统监控".to_owned()
-                            } else {
-                                data.details.host_name.clone()
-                            }
-                        })
-                    })
-                    .text_size(px(9.0))
-                    .text_color(rgb(t::DIM))
-                    .truncate(),
-                )
-                .child(
-                    text("v0.4.3 · NSH 0.9")
+                    text("0.4.4")
                         .text_size(px(9.0))
                         .text_color(rgb(t::DIM)),
                 ),
         )
 }
 
-fn nav_item(ui: Ui, index: u8, label: &'static str, hint: &'static str) -> View {
+fn nav_item(ui: Ui, index: u8, label: &'static str) -> View {
     let page = ui.page;
     let active = move || page.get() == index;
     let press_ui = ui;
     view()
-        .flex_row()
+        .w_full()
+        .flex_col()
         .items_center()
-        .gap_2()
-        .h(px(38.0))
-        .px_2()
+        .justify_center()
+        .gap_1()
+        .h(px(48.0))
         .rounded(px(8.0))
         .cursor_pointer()
         .bg(move || {
             if active() {
-                rgba(t::alpha(t::ACCENT, 0x1f))
+                rgba(t::alpha(t::ACCENT, 0x22))
             } else {
                 rgba(0x00000000)
             }
@@ -237,9 +228,9 @@ fn nav_item(ui: Ui, index: u8, label: &'static str, hint: &'static str) -> View 
         })
         .child(
             view()
-                .w(px(3.0))
-                .h(px(16.0))
-                .rounded(px(2.0))
+                .w(px(16.0))
+                .h(px(2.0))
+                .rounded(px(1.0))
                 .bg(move || {
                     if active() {
                         rgb(t::ACCENT)
@@ -250,24 +241,12 @@ fn nav_item(ui: Ui, index: u8, label: &'static str, hint: &'static str) -> View 
         )
         .child(
             text(label)
-                .flex_1()
-                .text_size(px(12.0))
+                .text_size(px(11.0))
                 .text_color(move || {
                     if active() {
                         rgb(t::TEXT)
                     } else {
                         rgb(t::MUTED)
-                    }
-                }),
-        )
-        .child(
-            text(hint)
-                .text_size(px(9.0))
-                .text_color(move || {
-                    if active() {
-                        rgb(t::DIM)
-                    } else {
-                        rgba(0xffffff00)
                     }
                 }),
         )

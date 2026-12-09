@@ -1,6 +1,6 @@
 [package]
 name = "tmop-nsh"
-version = "0.4.3"
+version = "0.4.4"
 edition = "2024"
 description = "TMOP NSH: a lightweight native system monitor with overview, processes, diagnostics and system pages"
 license = "GPL-3.0-only"

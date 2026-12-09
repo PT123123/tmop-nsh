@@ -147,6 +147,7 @@ pub fn spark(
     domain: Option<[f64; 2]>,
 ) -> impl IntoElement {
     let mut chart = plot()
+        .overflow_hidden()
         .data(move || {
             let values = ui.data.with(|data| {
                 let start = data.history.len().saturating_sub(60);
@@ -177,12 +178,24 @@ pub fn spark(
             reverse: false,
         });
     }
-    chart
+    // Plot draws its own canvas; clip it as well as laying it out so a steep sample can never
+    // paint over the neighbouring card.
+    view()
+        .w_full()
+        .h(px(44.0))
+        .overflow_hidden()
+        .child(chart)
 }
 
 /// A sparkline of one fast-diagnostics metric, read straight from the sampler's sample ring.
 pub fn fast_spark(ui: Ui, metric: crate::core::fast_diag::Metric, color: u32, width: f32) -> impl IntoElement {
-    plot()
+    view()
+        .w(px(width))
+        .h(px(26.0))
+        .flex_shrink_0()
+        .overflow_hidden()
+        .child(
+            plot()
         .data(move || {
             let values: Vec<f64> = ui.fast.with(|view| {
                 let start = view.spark.len().saturating_sub(120);
@@ -201,4 +214,5 @@ pub fn fast_spark(ui: Ui, metric: crate::core::fast_diag::Metric, color: u32, wi
         .h(px(26.0))
         .stroke_width(px(1.2))
         .child(line().curve(Curve::Linear).stroke_color(rgb(color)))
+        )
 }
