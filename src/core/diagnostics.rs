@@ -1,6 +1,6 @@
 //! Fast bottleneck sampler statistics: rolling ring, max / P99, threshold crossings and marks.
 //!
-//! The sampler thread pushes one [`SystemSnapshot`] per tick (100-250 ms). The statistics live
+//! The sampler thread pushes one [`SystemSnapshot`] per tick (2 s by default). The statistics live
 //! here, away from the UI, so the diagnostics page only reads a cheap [`DiagView`].
 
 use crate::core::format::{bytes_rate, clock_now, percent};
@@ -376,9 +376,14 @@ impl Diagnostics {
     pub fn report(&self) -> String {
         let mut out = String::new();
         out.push_str("TMOP Slint 诊断报告\n");
+        let interval = if self.interval_ms >= 1000 && self.interval_ms % 1000 == 0 {
+            format!("{} s", self.interval_ms / 1000)
+        } else {
+            format!("{} ms", self.interval_ms)
+        };
         out.push_str(&format!(
-            "采样间隔 {} ms · 样本 {} · 状态 {}\n\n",
-            self.interval_ms,
+            "采样间隔 {} · 样本 {} · 状态 {}\n\n",
+            interval,
             self.sample_count,
             if self.paused {
                 "已暂停"

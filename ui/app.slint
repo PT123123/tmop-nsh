@@ -11,8 +11,10 @@ import { SystemPage } from "pages/system.slint";
 
 export component AppWindow inherits Window {
     title: "TMOP Slint";
-    width: 1280px;
-    height: 820px;
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    min-width: 1080px;
+    min-height: 680px;
     background: Theme.bg;
     no-frame: true;
     resize-border-width: 6px;
@@ -169,6 +171,7 @@ export component AppWindow inherits Window {
 
         WindowTitleBar {
             section: root.page == 0 ? "概览" : (root.page == 1 ? "进程" : (root.page == 2 ? "诊断" : "系统"));
+            maximized: root.maximized;
             minimize => { root.minimized = true; }
             toggle-maximize => { root.maximized = !root.maximized; }
             close => { root.close(); }
@@ -296,7 +299,7 @@ export component AppWindow inherits Window {
                                     horizontal-stretch: 1;
                                 }
                                 Text {
-                                    text: "250ms";
+                                    text: "2s";
                                     color: Theme.faint;
                                     font-size: 8px;
                                     vertical-alignment: center;

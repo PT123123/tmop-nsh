@@ -49,6 +49,7 @@ export component AppButton inherits Rectangle {
 export component WindowButton inherits Rectangle {
     in property <string> glyph;
     in property <bool> danger: false;
+    in property <bool> restore: false;
     callback clicked();
 
     width: 34px;
@@ -57,6 +58,7 @@ export component WindowButton inherits Rectangle {
     background: ta.has-hover ? (root.danger ? #E0443A : #1B2432) : transparent;
     animate background { duration: 100ms; }
     Text {
+        visible: !root.restore;
         width: 100%;
         height: 100%;
         text: root.glyph;
@@ -64,6 +66,27 @@ export component WindowButton inherits Rectangle {
         font-size: 12px;
         horizontal-alignment: center;
         vertical-alignment: center;
+    }
+    // Restore glyph: a back square plus a front square that masks the overlap.
+    Rectangle {
+        visible: root.restore;
+        x: (root.width - 8px) / 2 + 2px;
+        y: (root.height - 8px) / 2 - 2px;
+        width: 8px;
+        height: 8px;
+        border-width: 1px;
+        border-color: ta.has-hover && root.danger ? #FFFFFF : Theme.muted;
+        background: transparent;
+    }
+    Rectangle {
+        visible: root.restore;
+        x: (root.width - 8px) / 2 - 2px;
+        y: (root.height - 8px) / 2 + 2px;
+        width: 8px;
+        height: 8px;
+        border-width: 1px;
+        border-color: ta.has-hover && root.danger ? #FFFFFF : Theme.muted;
+        background: ta.has-hover ? (root.danger ? #E0443A : #1B2432) : Theme.titlebar;
     }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -1155,6 +1178,7 @@ export component DiagMarkChip inherits Rectangle {
 
 export component WindowTitleBar inherits Rectangle {
     in property <string> section;
+    in property <bool> maximized: false;
     callback minimize();
     callback toggle-maximize();
     callback close();
@@ -1163,6 +1187,10 @@ export component WindowTitleBar inherits Rectangle {
     background: Theme.titlebar;
 
     WindowMoveArea {
+        // Sits below the buttons: double-clicking empty title bar space toggles maximize.
+        TouchArea {
+            double-clicked => { root.toggle-maximize(); }
+        }
         HorizontalLayout {
             padding-left: 12px;
             padding-right: 8px;
@@ -1216,6 +1244,7 @@ export component WindowTitleBar inherits Rectangle {
             }
             WindowButton {
                 glyph: "□";
+                restore: root.maximized;
                 clicked => { root.toggle-maximize(); }
             }
             WindowButton {

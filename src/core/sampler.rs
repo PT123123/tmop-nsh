@@ -1,8 +1,7 @@
 //! Background sampler. Owns a dedicated `sysinfo::System` and publishes immutable snapshots.
 //!
-//! The system-level counters are refreshed on every tick (100-250 ms) for the diagnostics page,
-//! while the much heavier process list is refreshed once per second for the overview and the
-//! processes page.
+//! The system-level counters are refreshed on every tick (configurable interval, 2 s by default)
+//! for the diagnostics page, and the process list is refreshed on the same tick.
 
 use crate::core::diagnostics::Diagnostics;
 use crate::core::model::{
@@ -40,7 +39,7 @@ pub struct Sampler {
 
 impl Sampler {
     pub fn start(interval_ms: u64) -> Self {
-        let interval_ms = interval_ms.clamp(100, 1000);
+        let interval_ms = interval_ms.clamp(100, 10_000);
         let shared = Arc::new(Mutex::new(Shared {
             system: SystemSnapshot::default(),
             system_seq: 0,

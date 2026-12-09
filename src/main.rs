@@ -17,7 +17,9 @@ struct Toast {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
-    let _sampler = crate::core::sampler::Sampler::start(250);
+    const REFRESH_MS: u64 = 2000;
+
+    let _sampler = crate::core::sampler::Sampler::start(REFRESH_MS);
     let shared = _sampler.shared();
 
     let ui = AppWindow::new()?;
@@ -269,7 +271,7 @@ fn main() -> Result<(), slint::PlatformError> {
         let toast = toast.clone();
         timer.start(
             slint::TimerMode::Repeated,
-            Duration::from_millis(500),
+            Duration::from_millis(REFRESH_MS),
             move || {
                 if let Some(ui) = weak.upgrade() {
                     apply_ui(&ui, &shared, &vm, &process_model, &toast);
@@ -510,13 +512,13 @@ fn apply_ui(
 
     ui.set_status_left(
         format!(
-            "{} · {} ms 采样 · {} 个进程",
+            "{} · {} 采样 · {} 个进程",
             if paused {
                 "采样已暂停"
             } else {
                 "实时采样中"
             },
-            interval_ms,
+            crate::viewmodel::format_interval(interval_ms),
             total
         )
         .into(),

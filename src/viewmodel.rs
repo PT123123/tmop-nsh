@@ -18,6 +18,15 @@ const ORANGE: Color = Color::from_rgb_u8(255, 159, 10);
 const RED: Color = Color::from_rgb_u8(255, 69, 58);
 const PROCESS_HISTORY: usize = 60;
 
+/// Formats a sampling interval for display: whole seconds when possible, otherwise milliseconds.
+pub fn format_interval(ms: u64) -> String {
+    if ms >= 1000 && ms % 1000 == 0 {
+        format!("{} s", ms / 1000)
+    } else {
+        format!("{ms} ms")
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum SortColumn {
     Name,
@@ -605,8 +614,8 @@ pub fn diag_ui(view: &DiagView, snapshot: &SystemSnapshot) -> DiagUi {
         rows_io,
         marks,
         sample_info: format!(
-            "{} ms 采样 · {} 个样本 · {}",
-            view.interval_ms,
+            "{} 采样 · {} 个样本 · {}",
+            format_interval(view.interval_ms),
             view.sample_count,
             if view.paused {
                 "已暂停"
